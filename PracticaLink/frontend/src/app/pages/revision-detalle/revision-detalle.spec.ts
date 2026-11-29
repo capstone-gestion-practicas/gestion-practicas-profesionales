@@ -358,6 +358,13 @@ describe('RevisionDetalle', () => {
   });
 
   describe('navegación, filtros de origen y reintento', () => {
+    it('retorna a Notificaciones con filtro validado desde una respuesta observada', () => {
+      parametrosOrigen = { origen: 'notificaciones', filtro_notificaciones: 'no_leidas', destino: '/usuarios' };
+      createLoadedComponent();
+      boton('← Volver a notificaciones')?.click();
+      expect(router.navigate).toHaveBeenCalledWith(['/notificaciones'], { queryParams: { filtro_notificaciones: 'no_leidas' } });
+    });
+
     it('Volver conserva estado, búsqueda, orden y página del listado de origen', () => {
       parametrosOrigen = { estado: 'registrada,en_revision', q: 'ana', orden: 'recientes', pagina: '2' };
       createLoadedComponent();

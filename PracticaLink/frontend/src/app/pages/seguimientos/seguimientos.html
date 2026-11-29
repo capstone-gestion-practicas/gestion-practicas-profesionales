@@ -1,6 +1,6 @@
 <ion-content class="followups-content">
   <ion-grid class="followups-wrapper"><ion-row><ion-col size="12">
-    <app-pestanas-gestor [pestanas]="pestanas" activa="/seguimientos" etiqueta="Secciones de Acompañamiento" />
+    <app-pestanas-gestor [pestanas]="pestanas" activa="/seguimientos" etiqueta="Secciones de Prácticas" />
     <app-supervision-admin />
     <header class="page-heading">
       <div>
@@ -13,13 +13,47 @@
       }
     </header>
 
+
+    @if (espacioGestor) {
+      <div class="compact-filters"><label>Buscar en esta consulta
+        <input type="search" [ngModel]="busqueda" (ngModelChange)="cambiarBusqueda($event)" placeholder="Estudiante, centro o estado" />
+      </label></div>
+    }
     @if (mensaje) { <p class="success-message" role="status">{{ mensaje }}</p> }
     @if (cargando) {
       <ion-card><ion-card-content class="center-state"><ion-spinner name="crescent"></ion-spinner><p>Cargando prácticas...</p></ion-card-content></ion-card>
     } @else if (error && !practicas.length) {
       <ion-card><ion-card-content><p class="error-text" role="alert">{{ error }}</p></ion-card-content></ion-card>
+      <ion-button fill="outline" (click)="reintentarCarga()">Reintentar prácticas</ion-button>
     } @else if (!practicas.length) {
       <ion-card><ion-card-content>No hay prácticas activas disponibles para seguimiento.</ion-card-content></ion-card>
+    } @else if (espacioGestor) {
+      <table class="compact-table compact-table--operativa compact-table--seguimientos" role="table">
+        <caption>Prácticas para seguimiento</caption>
+        <thead><tr><th scope="col" class="compact-identity">Estudiante</th><th scope="col">Estado</th><th scope="col">Centro</th><th scope="col">Período</th><th scope="col" class="compact-operations">Acciones</th></tr></thead>
+        <tbody>
+          @for (practica of paginaCompacta.items; track practica.id_practica) {
+            <tr data-registro role="row">
+              <td class="compact-identity" role="cell"><strong>{{ practica.estudiante }}</strong><small>#{{ practica.id_practica }}</small></td><td data-label="Estado" role="cell"><app-estado-badge [estado]="practica.estado" /></td>
+              <td data-label="Centro" role="cell">{{ practica.centro_practica }}</td>
+              <td data-label="Período" role="cell">{{ practica.fecha_inicio ? (practica.fecha_inicio | date:'dd/MM/yyyy') : 'Pendiente' }}<small>hasta {{ practica.fecha_termino ? (practica.fecha_termino | date:'dd/MM/yyyy') : 'Pendiente' }}</small></td>
+              <td class="compact-operations" role="cell"><div class="compact-actions">
+                @if (practica.estado === 'EN_CURSO') { <ion-button (click)="abrirRegistro(practica)" [attr.aria-label]="'Registrar seguimiento de la práctica ' + practica.id_practica">Registrar</ion-button> }
+                <ion-button fill="outline" (click)="abrirDetalle(practica)" [attr.aria-label]="'Historial · Consultar seguimientos de la práctica ' + practica.id_practica">Historial</ion-button>
+              </div></td>
+            </tr>
+          }
+        @if (paginaCompacta.total === 0) { <tr><td colspan="5">No hay resultados con esta búsqueda.</td></tr> }
+</tbody>
+      </table>
+      <nav class="compact-pagination" aria-label="Paginación local de resultados">
+        <p role="status">Mostrando {{ paginaCompacta.desde }}–{{ paginaCompacta.hasta }} de {{ paginaCompacta.total }} resultados de esta consulta</p>
+        <div class="compact-actions">
+          <ion-button fill="outline" [disabled]="paginaCompacta.pagina <= 1" (click)="cambiarPagina(paginaCompacta.pagina - 1)">Anterior</ion-button>
+          <span>Página {{ paginaCompacta.pagina }} de {{ paginaCompacta.paginas }}</span>
+          <ion-button fill="outline" [disabled]="paginaCompacta.pagina >= paginaCompacta.paginas" (click)="cambiarPagina(paginaCompacta.pagina + 1)">Siguiente</ion-button>
+        </div>
+      </nav>
     } @else {
       @if (error) { <p class="error-text" role="alert">{{ error }}</p> }
       <section class="practice-list" aria-label="Prácticas activas">
@@ -28,7 +62,11 @@
             <ion-card-header>
               <div class="practice-heading">
                 <div><p class="practice-id">Práctica #{{ practica.id_practica }}</p><ion-card-title>{{ practica.estudiante }}</ion-card-title></div>
-                <ion-badge color="success">{{ practica.estado }}</ion-badge>
+                @if (espacioGestor) {
+                  <app-estado-badge [estado]="practica.estado" />
+                } @else {
+                  <ion-badge color="success">{{ practica.estado }}</ion-badge>
+                }
               </div>
             </ion-card-header>
             <ion-card-content>

@@ -9,8 +9,7 @@ import { ContextoUsuarioResponse } from '../../../core/models/auth.models';
 import { CLAVE_ESPACIO_TRABAJO } from '../../../core/navigation/espacio-gestor';
 import { AuthStore } from '../../../core/store/auth.store';
 import {
-  PESTANAS_ACOMPANAMIENTO,
-  PESTANAS_PRACTICAS,
+  PESTANAS_GESTION_PRACTICAS,
   PestanaGestor,
   PestanasGestor
 } from './pestanas-gestor';
@@ -31,6 +30,7 @@ describe('PestanasGestor', () => {
   let fixture: ComponentFixture<PestanasGestor>;
   let router: jasmine.SpyObj<Router>;
   let authStore: AuthStore;
+  let frame: HTMLIFrameElement | undefined;
 
   function crear(roles: string[], pestanas: readonly PestanaGestor[], ruta: string, espacio: string | null = null): HTMLElement {
     if (espacio) sessionStorage.setItem(CLAVE_ESPACIO_TRABAJO, espacio);
@@ -56,34 +56,74 @@ describe('PestanasGestor', () => {
 
   afterEach(() => {
     fixture?.destroy();
+    frame?.remove();
+    frame = undefined;
     sessionStorage.removeItem(CLAVE_ESPACIO_TRABAJO);
   });
 
-  it('GESTOR ve Solicitudes y Prácticas, con la página actual marcada', () => {
-    const raiz = crear(['GESTOR'], PESTANAS_PRACTICAS, '/revisiones');
-    expect(etiquetas(raiz)).toEqual(['Solicitudes', 'Prácticas']);
-    expect(activa(raiz)).toBe('Solicitudes');
-    expect(raiz.querySelectorAll('[aria-current="page"]').length).toBe(1);
+  it('Solicitudes e Incidencias no aparecen como subpáginas de Prácticas', () => {
+    const raiz = crear(['GESTOR'], PESTANAS_GESTION_PRACTICAS, '/practicas');
+    expect(etiquetas(raiz)).not.toContain('Solicitudes');
+    expect(etiquetas(raiz)).not.toContain('Incidencias');
     expect(raiz.querySelector('nav')?.getAttribute('aria-label')).toBe('Secciones de prueba');
   });
 
-  it('GESTOR ve Seguimientos e Incidencias en Acompañamiento', () => {
-    const raiz = crear(['GESTOR'], PESTANAS_ACOMPANAMIENTO, '/incidencias');
-    expect(etiquetas(raiz)).toEqual(['Seguimientos', 'Incidencias']);
-    expect(activa(raiz)).toBe('Incidencias');
-  });
+  for (const pestana of PESTANAS_GESTION_PRACTICAS) {
+    it(`${pestana.ruta}: ofrece las tres subpáginas y marca solo la actual`, () => {
+      const raiz = crear(['GESTOR'], PESTANAS_GESTION_PRACTICAS, pestana.ruta);
+      expect(etiquetas(raiz)).toEqual(['Listado', 'Estados y ciclo de vida', 'Seguimientos']);
+      expect(activa(raiz)).toBe(pestana.etiqueta);
+      expect(raiz.querySelectorAll('[aria-current="page"]').length).toBe(1);
+      for (const boton of raiz.querySelectorAll<HTMLButtonElement>('.pg-pestana')) {
+        expect(boton.tabIndex).toBe(0);
+        expect(boton.type).toBe('button');
+      }
+    });
+  }
 
   it('usa botones nativos accesibles por teclado', () => {
-    const raiz = crear(['GESTOR'], PESTANAS_PRACTICAS, '/practicas');
+    const raiz = crear(['GESTOR'], PESTANAS_GESTION_PRACTICAS, '/practicas');
     const botones = Array.from(raiz.querySelectorAll('.pg-pestana') as NodeListOf<HTMLButtonElement>);
     expect(botones.every(boton => boton.tagName === 'BUTTON' && boton.type === 'button' && boton.tabIndex === 0)).toBeTrue();
     expect(raiz.querySelector('nav ul li .pg-pestana')).not.toBeNull();
   });
 
+  for (const ancho of [320, 768, 1280]) {
+    it(`${ancho}px: mantiene los tres destinos visibles, enfocables y dentro del viewport`, async () => {
+      const raiz = crear(['GESTOR'], PESTANAS_GESTION_PRACTICAS, '/gestion-estados');
+      frame = document.createElement('iframe');
+      frame.style.cssText = `width:${ancho}px;height:300px;border:0;position:absolute;top:0;left:0;`;
+      const cargado = new Promise<void>(resolve => frame!.onload = () => resolve());
+      frame.srcdoc = '<!doctype html><html><head></head><body></body></html>';
+      document.body.append(frame);
+      await cargado;
+      const doc = frame.contentDocument!;
+      const style = doc.createElement('style');
+      style.textContent = Array.from(document.styleSheets)
+        .flatMap(sheet => Array.from(sheet.cssRules, rule => rule.cssText)).join('\n');
+      doc.head.append(style);
+      doc.body.append(raiz);
+      const botones = Array.from(raiz.querySelectorAll<HTMLButtonElement>('.pg-pestana'));
+      expect(botones.length).toBe(3);
+      for (const boton of botones) {
+        const rect = boton.getBoundingClientRect();
+        expect(rect.left).toBeGreaterThanOrEqual(0);
+        expect(rect.right).toBeLessThanOrEqual(ancho);
+        expect(rect.height).toBeGreaterThanOrEqual(44);
+        boton.focus();
+        expect(doc.activeElement).toBe(boton);
+      }
+      const estados = botones[1];
+      estados.focus();
+      const computed = frame.contentWindow!.getComputedStyle(estados);
+      expect(computed.outlineStyle).not.toBe('none');
+    });
+  }
+
   it('navega a la otra pestaña con el router y no navega al pulsar la activa', () => {
-    const raiz = crear(['GESTOR'], PESTANAS_PRACTICAS, '/revisiones');
-    const [solicitudes, practicas] = Array.from(raiz.querySelectorAll('.pg-pestana') as NodeListOf<HTMLButtonElement>);
-    solicitudes.click();
+    const raiz = crear(['GESTOR'], PESTANAS_GESTION_PRACTICAS, '/gestion-estados');
+    const [practicas, estados] = Array.from(raiz.querySelectorAll('.pg-pestana') as NodeListOf<HTMLButtonElement>);
+    estados.click();
     expect(router.navigate).not.toHaveBeenCalled();
     practicas.click();
     expect(router.navigate).toHaveBeenCalledOnceWith(['/practicas']);
@@ -103,7 +143,7 @@ describe('PestanasGestor', () => {
     ];
     for (const [caso, roles, espacio, visible] of casos) {
       it(`${caso}: ${visible ? 'muestra' : 'no muestra'} las pestañas`, () => {
-        for (const [pestanas, ruta] of [[PESTANAS_PRACTICAS, '/practicas'], [PESTANAS_ACOMPANAMIENTO, '/seguimientos']] as const) {
+        for (const [pestanas, ruta] of [[PESTANAS_GESTION_PRACTICAS, '/practicas'], [PESTANAS_GESTION_PRACTICAS, '/seguimientos']] as const) {
           const raiz = crear(roles, pestanas, ruta, espacio);
           expect(raiz.querySelector('nav') !== null).withContext(ruta).toBe(visible);
           fixture.destroy();
@@ -112,7 +152,7 @@ describe('PestanasGestor', () => {
     }
 
     it('nunca ofrece Solicitudes a quien no tiene GESTOR', () => {
-      const raiz = crear(['ADMINISTRADOR'], PESTANAS_PRACTICAS, '/practicas', 'GESTOR');
+      const raiz = crear(['ADMINISTRADOR'], PESTANAS_GESTION_PRACTICAS, '/practicas', 'GESTOR');
       expect(etiquetas(raiz)).not.toContain('Solicitudes');
     });
 
@@ -131,12 +171,12 @@ describe('PestanasGestor', () => {
 });
 
 @Component({
-  selector: 'app-pagina-solicitudes',
+  selector: 'app-pagina-estados',
   standalone: true,
   imports: [PestanasGestor],
-  template: '<app-pestanas-gestor [pestanas]="pestanas" activa="/revisiones" etiqueta="Secciones de Prácticas" /><p class="pagina">solicitudes</p>'
+  template: '<app-pestanas-gestor [pestanas]="pestanas" activa="/gestion-estados" etiqueta="Secciones de Prácticas" /><p class="pagina">estados</p>'
 })
-class PaginaSolicitudes { readonly pestanas = PESTANAS_PRACTICAS; }
+class PaginaEstados { readonly pestanas = PESTANAS_GESTION_PRACTICAS; }
 
 @Component({
   selector: 'app-pagina-practicas',
@@ -144,10 +184,10 @@ class PaginaSolicitudes { readonly pestanas = PESTANAS_PRACTICAS; }
   imports: [PestanasGestor],
   template: '<app-pestanas-gestor [pestanas]="pestanas" activa="/practicas" etiqueta="Secciones de Prácticas" /><p class="pagina">practicas</p>'
 })
-class PaginaPracticas { readonly pestanas = PESTANAS_PRACTICAS; }
+class PaginaPracticas { readonly pestanas = PESTANAS_GESTION_PRACTICAS; }
 
 const rutas: Routes = [
-  { path: 'revisiones', component: PaginaSolicitudes },
+  { path: 'gestion-estados', component: PaginaEstados },
   { path: 'practicas', component: PaginaPracticas }
 ];
 
@@ -171,24 +211,24 @@ describe('PestanasGestor con el router (historial del navegador)', () => {
   });
 
   it('cambia de página por pestañas y conserva Atrás y Adelante', async () => {
-    await harness.navigateByUrl('/revisiones?estado=OBSERVADA');
+    await harness.navigateByUrl('/gestion-estados?estado=OBSERVADA');
     harness.fixture.detectChanges();
-    expect(activa(raiz())).toBe('Solicitudes');
+    expect(activa(raiz())).toBe('Estados y ciclo de vida');
 
     (Array.from(raiz().querySelectorAll('.pg-pestana') as NodeListOf<HTMLButtonElement>)
-      .find(boton => boton.textContent?.trim() === 'Prácticas') as HTMLButtonElement).click();
+      .find(boton => boton.textContent?.trim() === 'Listado') as HTMLButtonElement).click();
     await esperar();
     expect(router.url).toBe('/practicas');
-    expect(activa(raiz())).toBe('Prácticas');
+    expect(activa(raiz())).toBe('Listado');
 
     TestBed.inject(Location).back();
     await esperar();
-    expect(router.url).toBe('/revisiones?estado=OBSERVADA');
-    expect(activa(raiz())).toBe('Solicitudes');
+    expect(router.url).toBe('/gestion-estados?estado=OBSERVADA');
+    expect(activa(raiz())).toBe('Estados y ciclo de vida');
 
     TestBed.inject(Location).forward();
     await esperar();
     expect(router.url).toBe('/practicas');
-    expect(activa(raiz())).toBe('Prácticas');
+    expect(activa(raiz())).toBe('Listado');
   });
 });

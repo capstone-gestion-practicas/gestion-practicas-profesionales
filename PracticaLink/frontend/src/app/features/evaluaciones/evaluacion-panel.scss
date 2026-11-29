@@ -1,3 +1,5 @@
+@use '../gestor/styles/gestor-ui' as ui;
+
 /* Presentación del panel de evaluación. Usa solo los tokens de styles.scss; la lógica vive en el componente. */
 :host { display: block; margin-top: 1rem; }
 
@@ -103,3 +105,16 @@ button {
 }
 
 fieldset { min-width: 0; }
+
+:host-context(.gestor-ui) {
+
+  .eval-panel { @include ui.surface; padding: var(--space-4); }
+  button { border-radius: var(--radius-sm); }
+  button:not(.btn-primary):hover:not(:disabled) { background: var(--color-surface-muted); }
+}
+
+:host-context(.compact-detail) {
+  margin-top: 12px;
+  .eval-panel { padding: 12px 0 0; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; }
+  .eval-panel h4 { margin-top: 12px; }
+}

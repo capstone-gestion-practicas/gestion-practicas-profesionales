@@ -1,5 +1,5 @@
 <ion-content>
-  <main class="practicas-wrapper">
+  <main class="practicas-wrapper" [class.gestor-listado]="espacioGestor">
     <app-pestanas-gestor [pestanas]="pestanas" activa="/practicas" etiqueta="Secciones de Prácticas" />
     <app-supervision-admin />
     <header>
@@ -8,12 +8,14 @@
         <ion-button fill="outline" (click)="volver()">Volver</ion-button>
       }
     </header>
-    <p>{{ espacioAdmin ? 'Selecciona una práctica para consultar antecedentes, estados, seguimientos e incidencias.' : 'Selecciona una práctica para revisar su historial y registrar seguimientos o incidencias.' }}</p>
-    <form (ngSubmit)="buscar()" autocomplete="off">
+    <p>{{ espacioAdmin ? 'Selecciona una práctica para consultar antecedentes, estados, seguimientos e incidencias.' : 'Consulta prácticas, seguimientos e incidencias.' }}</p>
+    <form (ngSubmit)="buscar()" autocomplete="off" [class.compact-filters]="espacioGestor">
+      <div class="compact-field">
       <label for="rut-busqueda">RUT del estudiante</label>
       <input id="rut-busqueda" name="rutBusqueda" type="text" [(ngModel)]="rutBusqueda"
         autocomplete="off" spellcheck="false" aria-describedby="rut-ayuda" />
-      <p id="rut-ayuda">Sin puntos, con guion y dígito verificador.</p>
+      @if (!espacioGestor) { <p id="rut-ayuda">Sin puntos, con guion y dígito verificador.</p> }
+      </div><div class="compact-field">
       <label for="estado-filtro">Estado</label>
       <select id="estado-filtro" name="estadoBusqueda" [(ngModel)]="estadoBusqueda" (change)="aplicarEstado()">
         <option value="">Todos los estados</option>
@@ -24,10 +26,11 @@
           <option [value]="opcion.valor">{{ opcion.etiqueta }}</option>
         }
       </select>
-      <div class="controls">
+      </div><div class="controls">
         <ion-button type="submit">Buscar</ion-button>
         <ion-button type="button" fill="outline" (click)="limpiar()">Limpiar filtros</ion-button>
       </div>
+      @if (espacioGestor) { <p id="rut-ayuda" class="filter-help">RUT sin puntos, con guion y dígito verificador.</p> }
     </form>
     @if (filtroAplicado) {
       <p class="module-label" role="status">Filtro por estudiante aplicado</p>
@@ -51,6 +54,38 @@
         }
       } @else if (items.length === 0) {
         <p>{{ filtroAplicado || filtroEstadoAplicado ? 'No se encontraron prácticas con los filtros aplicados.' : 'No se encontraron prácticas.' }}</p>
+      } @else if (espacioGestor) {
+        <table class="compact-table compact-table--operativa listado-table" role="table">
+          <caption>{{ items.length }} registros en esta página</caption>
+          <thead><tr><th scope="col" class="compact-identity">Estudiante / RUT</th><th scope="col" class="col-centro">Centro</th><th scope="col" class="col-estado">Estado</th><th scope="col" class="col-periodo">Período</th><th scope="col" class="col-incidencias">Incidencias</th><th scope="col" class="compact-operations">Registrar</th></tr></thead>
+          <tbody>
+            @for (practica of items; track practica.id_practica) {
+              <tr data-registro role="row">
+                <td class="compact-identity" role="cell"><button type="button" class="compact-link" (click)="verAntecedentes(practica.id_practica)" [attr.aria-label]="practica.estudiante.nombre + ' · Ver detalle de práctica ' + practica.id_practica">{{ practica.estudiante.nombre }}</button><small>{{ practica.rut_estudiante }} · #{{ practica.id_practica }}</small>
+                  <details class="compact-secondary"><summary [attr.aria-label]="'Más datos de práctica ' + practica.id_practica">Más datos</summary><p>Registro: {{ formatearFecha(practica.fecha_registro) }}</p><p>Último cambio: {{ formatearFecha(practica.fecha_ultimo_cambio_estado) }}</p>@if (practica.gestor) { <p>Gestor: {{ practica.gestor }}</p> }</details>
+                </td>
+                <td data-label="Centro" role="cell">{{ practica.centro_practica }}</td>
+                <td data-label="Estado" role="cell"><app-estado-badge [estado]="practica.estado.nombre" /></td>
+                <td data-label="Período" role="cell">{{ formatearFechaCalendario(practica.fecha_inicio) }}<small>hasta {{ formatearFechaCalendario(practica.fecha_termino) }}</small></td>
+                <td data-label="Incidencias" role="cell">
+                  @if (resumenEstado === 'cargando') { <span role="status">Cargando incidencias…</span> }
+                  @else if (resumenEstado === 'listo' && identificadorSeguro(practica.id_practica)) {
+                    <div class="inc-summary"><span class="badge badge-pendiente" [class.sin-pendientes]="pendientesDe(practica.id_practica) === 0">Pendientes: {{ pendientesDe(practica.id_practica) }}</span><span class="badge badge-gestion">En gestión: {{ enGestionDe(practica.id_practica) }}</span></div>
+                    @if (fechaPendienteDe(practica.id_practica); as fecha) { <small>Pendiente desde {{ formatearFecha(fecha) }}</small> }
+                  } @else { <span>Incidencias no disponibles</span> }
+                </td>
+                <td class="compact-operations" data-label="Registrar" role="cell">
+                  @if (puedeRegistrar(practica)) {
+                    <div class="compact-actions acciones-registro listado-actions" role="group" [attr.aria-label]="'Registrar en práctica ' + practica.id_practica">
+                      <ion-button fill="outline" [attr.aria-label]="'Registrar seguimiento de práctica ' + practica.id_practica" (click)="abrirRegistro(practica, 'seguimiento')">Seguimiento</ion-button>
+                      <ion-button fill="outline" [attr.aria-label]="'Registrar incidencia de práctica ' + practica.id_practica" (click)="abrirRegistro(practica, 'incidencia')">Incidencia</ion-button>
+                    </div>
+                  } @else { <span class="registro-no-disponible">Registro disponible en curso</span> }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
       } @else {
         @for (practica of items; track practica.id_practica) {
           <ion-card><ion-card-content>
@@ -87,11 +122,17 @@
               [attr.aria-label]="'Ver detalle de práctica ' + practica.id_practica">
               Ver detalle de práctica
             </ion-button>
+            @if (puedeRegistrar(practica)) {
+              <div class="acciones-registro" role="group" [attr.aria-label]="'Registrar en práctica ' + practica.id_practica">
+                <ion-button fill="outline" (click)="abrirRegistro(practica, 'seguimiento')">Registrar seguimiento</ion-button>
+                <ion-button fill="outline" (click)="abrirRegistro(practica, 'incidencia')">Registrar incidencia</ion-button>
+              </div>
+            }
           </ion-card-content></ion-card>
         }
       }
     </section>
-    <nav class="controls" aria-label="Paginación">
+    <nav class="controls" [class.listado-pagination]="espacioGestor" aria-label="Paginación">
       <ion-button fill="outline" [disabled]="cargando || offset === 0" (click)="anterior()">Anterior</ion-button>
       <span>Página {{ offset / limit + 1 }}</span>
       <ion-button fill="outline" [disabled]="cargando || !hayMas" (click)="siguiente()">Siguiente</ion-button>

@@ -97,6 +97,10 @@ describe('GestionEstados · caracterización (etapa 0)', () => {
     fixture = TestBed.createComponent(GestionEstados);
     component = fixture.componentInstance;
     fixture.detectChanges();
+    if (component.espacioGestor && component.paginaCompacta.items[0]) {
+      component.seleccionarPractica(component.paginaCompacta.items[0]);
+      fixture.detectChanges();
+    }
   }
 
   beforeEach(async () => {
@@ -122,6 +126,20 @@ describe('GestionEstados · caracterización (etapa 0)', () => {
   });
 
   afterEach(() => fixture?.destroy());
+
+  it('reintenta únicamente la consulta fallida conservando filtros y sin escrituras', () => {
+    practicaService.listarPracticasParaGestion.and.returnValue(throwError(() => new Error('Lectura fallida')));
+    authStore.setContexto(contextoCon(['GESTOR']));
+    fixture = TestBed.createComponent(GestionEstados); component = fixture.componentInstance;
+    fixture.detectChanges(); component.busqueda = 'Centro'; component.filtroEstado = 'EN_CURSO';
+    expect(botones('Reintentar prácticas y estados').length).toBe(1);
+    practicaService.listarPracticasParaGestion.and.returnValue(of([practica()]));
+    botones('Reintentar prácticas y estados')[0].click(); fixture.detectChanges();
+    expect(component.error).toBe(''); expect(component.practicas.length).toBe(1);
+    expect(component.busqueda).toBe('Centro'); expect(component.filtroEstado).toBe('EN_CURSO');
+    expect(practicaService.actualizarEstado).not.toHaveBeenCalled();
+    expect(practicaService.cerrarPractica).not.toHaveBeenCalled();
+  });
 
   describe('cierre académico: candidatura del GESTOR responsable', () => {
     it('es candidata solo con GESTOR responsable, EN_CURSO y término cumplido (hoy incluido)', () => {
@@ -155,7 +173,7 @@ describe('GestionEstados · caracterización (etapa 0)', () => {
         practica({ id_practica: 8, fecha_termino: hoyIso(30) }),
         practica({ id_practica: 9, id_gestor: ID_USUARIO + 1 })
       ]);
-      expect(botones('Consultar aprobación académica').length).toBe(1);
+      expect(botones('Consulta académica').length).toBe(1);
       expect(component.practicasVencidas().map(item => item.id_practica)).toEqual([7, 9]);
       expect(component.practicasEnSeguimiento().map(item => item.id_practica)).toEqual([8]);
     });
@@ -183,7 +201,11 @@ describe('GestionEstados · caracterización (etapa 0)', () => {
         status: 403, error: { detail: 'No eres el gestor responsable de esta práctica.' }
       })));
       component.finalizarPractica(item);
-      expect(component.error).toBe('No eres el gestor responsable de esta práctica.');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('No eres el gestor responsable de esta práctica.');
+      expect(component.erroresCierre.get(7)).toBe('No eres el gestor responsable de esta práctica.');
+      expect(component.error).toBe('');
+      expect(botones('Actualizar estado').length).toBeGreaterThan(0);
       expect(component.puedeFinalizar(item)).toBeFalse();
     });
 
@@ -248,7 +270,7 @@ describe('GestionEstados · caracterización (etapa 0)', () => {
         for (const id of [3, 4, 7, 6, 5, 999]) {
           component.idEstadoSeleccionado = id;
           component.guardarCambio();
-          expect(component.error).toContain('Selecciona un estado disponible');
+          expect(component.errorCambio).toContain('Selecciona un estado disponible');
         }
         expect(practicaService.actualizarEstado).not.toHaveBeenCalled();
         expect(practicaService.iniciarPractica).not.toHaveBeenCalled();
@@ -266,8 +288,13 @@ describe('GestionEstados · caracterización (etapa 0)', () => {
       component.idEstadoSeleccionado = 1;
       component.guardarCambio();
       expect(practicaService.actualizarEstado).toHaveBeenCalledOnceWith(11, 1, null);
-      expect(component.error).toBe('La práctica no admite este cambio.');
+      expect(component.errorCambio).toBe('La práctica no admite este cambio.');
       expect(component.modalAbierto).toBeTrue();
+      component.cerrarModal(); fixture.detectChanges();
+      expect(component.error).toBe('');
+      expect(botones('Actualizar estado').length).toBeGreaterThan(0);
+      expect(component.practicas.length).toBe(1);
+      expect(component.modalAbierto).toBeFalse();
       expect(component.guardando).toBeFalse();
     });
 
@@ -278,7 +305,7 @@ describe('GestionEstados · caracterización (etapa 0)', () => {
       component.abrirCambio(item);
       component.idEstadoSeleccionado = 2;
       component.guardarCambio();
-      expect(component.error).toBe('No fue posible actualizar el estado.');
+      expect(component.errorCambio).toBe('No fue posible actualizar el estado.');
       expect(component.modalAbierto).toBeTrue();
     });
 

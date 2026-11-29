@@ -13,8 +13,8 @@ import { EstadoBadge, PRESENTACION_ESTADOS_PRACTICA, presentarEstado } from '../
 import { PracticaIncidenciasPendientesItem, PracticaResumen } from '../../core/models/practica.models';
 import { PracticaService } from '../../core/services/practica.service';
 import { AuthStore } from '../../core/store/auth.store';
-import { esEspacioGestorDedicado } from '../../core/navigation/espacio-gestor';
-import { PESTANAS_PRACTICAS, PestanasGestor } from '../../features/gestor/pestanas/pestanas-gestor';
+import { esEspacioGestorDedicado, muestraEspacioGestor } from '../../core/navigation/espacio-gestor';
+import { PESTANAS_GESTION_PRACTICAS, PestanasGestor } from '../../features/gestor/pestanas/pestanas-gestor';
 
 type EstadoResumen = 'inactivo' | 'cargando' | 'listo' | 'error';
 
@@ -27,7 +27,8 @@ type EstadoResumen = 'inactivo' | 'cargando' | 'listo' | 'error';
 })
 export class PracticasListado implements OnInit, OnDestroy {
   get espacioAdmin(): boolean { return muestraEspacioAdministrador(this.auth.contexto()); }
-  readonly pestanas = PESTANAS_PRACTICAS;
+  get espacioGestor(): boolean { return muestraEspacioGestor(this.auth.contexto()); }
+  readonly pestanas = PESTANAS_GESTION_PRACTICAS;
   rutBusqueda = '';
   estadoBusqueda = '';
   private estadoActivo: string | undefined;
@@ -275,6 +276,24 @@ export class PracticasListado implements OnInit, OnDestroy {
       return;
     }
     this.router.navigate(['/practicas', idPractica]);
+  }
+
+  puedeRegistrar(practica: PracticaResumen): boolean {
+    return this.espacioGestor && practica.estado.nombre === 'EN_CURSO'
+      && this.identificadorSeguro(practica.id_practica);
+  }
+
+  abrirRegistro(practica: PracticaResumen, tipo: 'seguimiento' | 'incidencia'): void {
+    if (!this.puedeRegistrar(practica)) return;
+    const segmentos = tipo === 'seguimiento' ? ['seguimiento', 'nuevo'] : ['incidencias', 'nueva'];
+    void this.router.navigate(['/practicas', practica.id_practica, ...segmentos], {
+      queryParams: {
+        origen: 'practicas', vista: tipo === 'seguimiento' ? 'seguimientos' : 'incidencias',
+        ...(this.rutActivo ? { rut: this.rutActivo } : {}),
+        ...(this.estadoActivo ? { estado: this.estadoActivo } : {}),
+        ...(this.offset ? { offset: this.offset } : {})
+      }
+    });
   }
 
   mostrarVolver(): boolean {

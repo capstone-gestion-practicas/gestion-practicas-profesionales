@@ -6,21 +6,27 @@
   <section class="gh-indicadores" aria-label="Indicadores de gestión">
     <button type="button" class="gh-indicador" (click)="abrirRevisiones()"><span class="gh-indicador__etiqueta">Por revisar</span>
       <strong>{{ valorIndicador(cargandoSolicitudes(), errorSolicitudes(), porRevisar().length) }}</strong>
-      <small>{{ errorSolicitudes() ? 'Sin datos disponibles' : porRevisarAntiguas() + ' con más de 30 días' }}</small></button>
+      <small>{{ detalleIndicador(cargandoSolicitudes(), errorSolicitudes(), porRevisarAntiguas() + ' con más de 30 días') }}</small></button>
     <button type="button" class="gh-indicador" (click)="abrirObservadas()"><span class="gh-indicador__etiqueta">Observadas</span>
       <strong>{{ valorIndicador(cargandoSolicitudes(), errorSolicitudes(), observadas()) }}</strong><small>Esperan respuesta del estudiante</small></button>
     <button type="button" class="gh-indicador" (click)="irA('/incidencias')"><span class="gh-indicador__etiqueta">Incidencias abiertas</span>
-      <strong>{{ valorIndicador(cargandoIncidencias(), errorIncidencias(), incidenciasAbiertas().length) }}</strong><small>{{ incidenciasAltaPrioridad() }} de prioridad alta</small></button>
+      <strong>{{ valorIndicador(cargandoIncidencias(), errorIncidencias(), incidenciasAbiertas().length) }}</strong><small>{{ detalleIndicador(cargandoIncidencias(), errorIncidencias(), incidenciasAltaPrioridad() + ' de prioridad alta') }}</small></button>
     <button type="button" class="gh-indicador" (click)="irASinPractica()"><span class="gh-indicador__etiqueta">Sin práctica registrada</span>
-      <strong>{{ valorIndicador(cargandoSinPractica(), errorSinPractica(), sinPractica().length) }}</strong><small>{{ perfilIncompleto() }} con perfil incompleto</small></button>
+      <strong>{{ valorIndicador(cargandoSinPractica(), errorSinPractica(), sinPractica().length) }}</strong><small>{{ detalleIndicador(cargandoSinPractica(), errorSinPractica(), perfilIncompleto() + ' con perfil incompleto') }}</small></button>
   </section>
-  @if (errorSinPractica()) { <p role="alert">{{ errorSinPractica() }}</p> }
+  @if (errorSinPractica()) {
+    <p role="alert">{{ errorSinPractica() }}</p>
+    <button type="button" class="gh-secundario" (click)="cargarSinPractica()">Reintentar estudiantes sin práctica</button>
+  }
   <div class="gh-columnas">
     <section class="gh-seccion" aria-labelledby="solicitudes-resumen">
       <div class="gh-seccion__cabecera"><h2 id="solicitudes-resumen">Solicitudes por revisar</h2>
         <button type="button" class="gh-enlace" (click)="abrirRevisiones()">Ver todas</button></div>
       <p>Hasta cinco solicitudes pendientes, de la más antigua a la más reciente.</p>
-      @if (errorSolicitudes()) { <p role="alert">{{ errorSolicitudes() }}</p> }
+      @if (errorSolicitudes()) {
+        <p role="alert">{{ errorSolicitudes() }}</p>
+        <button type="button" class="gh-secundario" (click)="cargarSolicitudes()">Reintentar solicitudes</button>
+      }
       @else if (cargandoSolicitudes()) { <p role="status">Cargando solicitudes…</p> }
       @else if (!solicitudesFiltradas().length) { <p>No hay solicitudes pendientes de revisión.</p> }
       @else {
@@ -37,7 +43,10 @@
     <section class="gh-seccion" aria-labelledby="incidencias-resumen">
       <div class="gh-seccion__cabecera"><h2 id="incidencias-resumen">Incidencias abiertas recientes</h2>
         <button type="button" class="gh-enlace" (click)="irA('/incidencias')">Ver todas</button></div>
-      @if (errorIncidencias()) { <p role="alert">{{ errorIncidencias() }}</p> }
+      @if (errorIncidencias()) {
+        <p role="alert">{{ errorIncidencias() }}</p>
+        <button type="button" class="gh-secundario" (click)="cargarIncidencias()">Reintentar incidencias</button>
+      }
       @else if (cargandoIncidencias()) { <p role="status">Cargando incidencias…</p> }
       @else if (!incidenciasRecientes().length) { <p>No hay incidencias abiertas.</p> }
       @else {

@@ -25,9 +25,7 @@ import {
   folderOpenOutline,
   homeOutline,
   notificationsOutline,
-  optionsOutline,
   paperPlaneOutline,
-  pulseOutline,
   warningOutline
 } from 'ionicons/icons';
 
@@ -35,17 +33,17 @@ import {
 export type SeccionGestor =
   | 'inicio' | 'solicitudes' | 'practicas' | 'estados' | 'seguimientos' | 'incidencias' | 'avisos' | 'notificaciones';
 
-/** Agrupación principal del sidebar del gestor. */
-export type GrupoGestor = 'inicio' | 'practicas' | 'acompanamiento' | 'comunicaciones';
+/** Destino principal del sidebar del gestor. */
+export type DestinoPrincipalGestor = 'inicio' | 'solicitudes' | 'practicas' | 'incidencias' | 'avisos';
 
-const GRUPO_DE_SECCION: Readonly<Record<SeccionGestor, GrupoGestor | null>> = {
+const DESTINO_DE_SECCION: Readonly<Record<SeccionGestor, DestinoPrincipalGestor | null>> = {
   inicio: 'inicio',
-  solicitudes: 'practicas',
+  solicitudes: 'solicitudes',
   practicas: 'practicas',
   estados: 'practicas',
-  seguimientos: 'acompanamiento',
-  incidencias: 'acompanamiento',
-  avisos: 'comunicaciones',
+  seguimientos: 'practicas',
+  incidencias: 'incidencias',
+  avisos: 'avisos',
   notificaciones: null
 };
 
@@ -116,10 +114,10 @@ export class GestorHeader implements OnInit {
   /** Destino que corresponde a la URL actual, incluidas sus rutas hijas; null si no pertenece al espacio. */
   protected readonly seccionActiva = computed<SeccionGestor | null>(() => seccionGestorDeUrl(this.urlActual()));
 
-  /** Agrupación principal activa (Inicio, Prácticas, Acompañamiento o Comunicaciones). */
-  protected readonly grupoActivo = computed<GrupoGestor | null>(() => {
+  /** Destino principal activo, incluidas las subpáginas y rutas de detalle. */
+  protected readonly destinoActivo = computed<DestinoPrincipalGestor | null>(() => {
     const seccion = this.seccionActiva();
-    return seccion ? GRUPO_DE_SECCION[seccion] : null;
+    return seccion ? DESTINO_DE_SECCION[seccion] : null;
   });
 
   private readonly cuenta = viewChild<ElementRef<HTMLElement>>('cuenta');
@@ -127,7 +125,7 @@ export class GestorHeader implements OnInit {
 
   constructor() {
     addIcons({
-      homeOutline, documentTextOutline, folderOpenOutline, optionsOutline, pulseOutline, warningOutline,
+      homeOutline, documentTextOutline, folderOpenOutline, warningOutline,
       paperPlaneOutline, notificationsOutline
     });
   }

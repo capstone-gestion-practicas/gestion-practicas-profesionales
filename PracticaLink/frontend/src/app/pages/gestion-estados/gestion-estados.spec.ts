@@ -9,6 +9,7 @@ import { PracticaEstadoResumen } from '../../core/models/practica.models';
 import { PracticaService } from '../../core/services/practica.service';
 import { AuthStore } from '../../core/store/auth.store';
 import { GestionEstados } from './gestion-estados';
+import { PRESENTACION_ESTADOS_PRACTICA } from '../../shared/components/estado-badge/estado-badge';
 import { codigosInternosVisibles } from '../../shared/testing/codigos-internos';
 
 describe('GestionEstados (mensajes de lista y navegación de gestor)', () => {
@@ -51,6 +52,10 @@ describe('GestionEstados (mensajes de lista y navegación de gestor)', () => {
     fixture = TestBed.createComponent(GestionEstados);
     component = fixture.componentInstance;
     fixture.detectChanges();
+    if (component.espacioGestor && component.paginaCompacta.items[0]) {
+      component.seleccionarPractica(component.paginaCompacta.items[0]);
+      fixture.detectChanges();
+    }
   }
 
   beforeEach(async () => {
@@ -114,12 +119,56 @@ describe('GestionEstados (mensajes de lista y navegación de gestor)', () => {
   it('el gestor abre el detalle de la práctica, donde asigna docente', () => {
     crear(['GESTOR'], [practica()]);
     const router = TestBed.inject(Router);
-    const boton = Array.from(fixture.nativeElement.querySelectorAll('ion-button') as NodeListOf<HTMLElement>)
-      .find(el => el.textContent?.trim() === 'Ver detalle');
+    const boton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLElement>)
+      .find(el => el.getAttribute('aria-label') === 'Ana Soto · Ver detalle general de práctica 7');
     expect(boton).toBeDefined();
     boton?.click();
-    expect(router.navigate).toHaveBeenCalledWith(['/practicas', 7]);
+    expect(router.navigate).toHaveBeenCalledWith(['/practicas', 7], { queryParams: { origen: 'gestion-estados' } });
   });
+
+  it('conserva la descripción completa en ayuda nativa solo para Gestor; administración mantiene su presentación', () => {
+    const descripcion = 'Información completa del estado. '.repeat(12);
+    crear(['GESTOR'], [{ ...practica(), descripcion_estado: descripcion }]);
+    const ayuda: HTMLDetailsElement = fixture.nativeElement.querySelector('.compact-state-help');
+    expect(fixture.nativeElement.querySelector('app-estado-badge')?.textContent).toContain('En curso');
+    expect(ayuda.open).toBeFalse();
+    expect(ayuda.querySelector('p')!.textContent).toBe(descripcion);
+    const resumen = ayuda.querySelector('summary')!;
+    expect(resumen.getAttribute('aria-label')).toContain(resumen.textContent!);
+    expect(resumen.getAttribute('aria-label')).toContain('práctica 7');
+    resumen.click(); expect(ayuda.open).toBeTrue();
+    authStore.setContexto(contextoCon(['ADMINISTRADOR'])); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.compact-state-help')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.state-description')?.textContent).toContain(descripcion);
+  });
+
+  it('el nombre accesible incluye el nombre visible completo y el contexto de la práctica', () => {
+    const nombre = 'María José Estudiante con apellidos extensos';
+    crear(['GESTOR'], [{ ...practica(), estudiante: nombre }]);
+    const fila: HTMLButtonElement = fixture.nativeElement.querySelector('.lifecycle-select');
+    expect(fila.textContent).toContain(nombre);
+    expect(fila.getAttribute('aria-label')).toBeNull();
+    const boton: HTMLButtonElement = fixture.nativeElement.querySelector('.gestor-secundario');
+    expect(boton.getAttribute('aria-label')).toContain(nombre);
+    expect(boton.getAttribute('aria-label')).toContain(boton.textContent!.trim());
+    expect(boton.getAttribute('aria-label')).toContain('Ver detalle general de práctica 7');
+    expect(boton.getAttribute('aria-labelledby')).toBeNull();
+  });
+
+  for (const [estado, presentacion] of Object.entries(PRESENTACION_ESTADOS_PRACTICA)) {
+    it(`busca ${estado} por código y por etiqueta visible sin cambiar la consulta remota`, () => {
+      crear(['GESTOR'], [{ ...practica(), estado }]);
+      for (const q of [estado, presentacion.etiqueta]) {
+        component.busqueda = q;
+        fixture.detectChanges();
+        expect(component.practicasFiltradas().map(p => p.id_practica)).toEqual([7]);
+        expect(fixture.nativeElement.querySelector('app-estado-badge')?.textContent).toContain(presentacion.etiqueta);
+      }
+      expect(practicaService.listarPracticasParaGestion).toHaveBeenCalledTimes(1);
+      component.filtroEstado = estado === 'REGISTRADA' ? 'EN_CURSO' : 'REGISTRADA';
+      expect(component.practicasFiltradas()).toEqual([]);
+    });
+  }
 
   it('el administrador conserva el botón Volver', () => {
     crear(['ADMINISTRADOR'], [practica()]);

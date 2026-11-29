@@ -1,3 +1,5 @@
+@use '../../features/gestor/styles/gestor-ui' as ui;
+
 :host {
   display: block;
   width: 100%;
@@ -298,4 +300,24 @@ form {
     width: 100%;
     margin: 0;
   }
+}
+:host-context(.gestor-ui) {
+
+  color: var(--color-text);
+  ion-content { --background: var(--color-bg); }
+  .registration-page { @include ui.page; }
+  .page-heading { @include ui.heading; display: block; }
+  .page-topbar { flex-wrap: wrap; }
+  .form-panel { @include ui.surface; max-width: 760px; }
+  .form-panel-heading { border-color: var(--color-border); flex-wrap: wrap; }
+  .form-panel-heading h2, .field label { color: var(--color-text); font-size: var(--font-size-body); }
+  .breadcrumb, .form-panel-heading p, .field small, .page-heading > p:last-child, .loading { @include ui.help; }
+  .practice-chip { flex: 0 1 auto; max-width: 100%; background: var(--color-neutral-soft); color: var(--color-neutral-on); font-size: var(--font-size-small); white-space: normal; overflow-wrap: anywhere; }
+  .field { min-width: 0; }
+  .field input, .field select, .field textarea { min-height: 44px; background: var(--color-surface-form); color: var(--color-text); border-color: var(--color-neutral); border-radius: var(--radius-sm); font-size: var(--font-size-body); }
+  .field input[readonly] { color: var(--color-text); background: var(--color-surface-muted); }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--color-primary); outline: 3px solid var(--color-primary); outline-offset: 2px; }
+  .form-note { @include ui.help; background: var(--color-surface-form); border-radius: var(--radius-sm); }
+  .form-error { color: var(--color-danger); font-size: var(--font-size-small); }
+  .form-actions { border-color: var(--color-border); gap: var(--space-3); }
 }

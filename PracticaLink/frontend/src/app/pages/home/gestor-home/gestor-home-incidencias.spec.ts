@@ -158,7 +158,9 @@ describe('Incidencias (/incidencias) · conteo de pendientes con el mismo origen
 
   it('las tarjetas enlazan la ficha cuando la práctica está en el listado autorizado', () => {
     expect((fixture.nativeElement.textContent as string)).toContain('El cambio de estado se gestiona desde la ficha de la práctica.');
-    expect(fixture.nativeElement.querySelector('.incident-card ion-button')?.textContent)
+    expect(fixture.nativeElement.querySelector('.incident-card ion-button')?.textContent?.trim()).toBe('Gestionar');
+    const accion = fixture.nativeElement.querySelector('.incident-card ion-button') as HTMLElement;
+    expect(accion.shadowRoot?.querySelector('button')?.getAttribute('aria-label') ?? accion.getAttribute('aria-label'))
       .toContain('Historial y gestión de la incidencia');
   });
 });

@@ -13,15 +13,11 @@ export interface PestanaGestor {
   readonly rolesRequeridos?: readonly string[];
 }
 
-/** Prácticas: /revisiones exige GESTOR en el router y en la API (un ADMINISTRADOR solo recibiría 403). */
-export const PESTANAS_PRACTICAS: readonly PestanaGestor[] = [
-  { etiqueta: 'Solicitudes', ruta: '/revisiones', rolesRequeridos: ['GESTOR'] },
-  { etiqueta: 'Prácticas', ruta: '/practicas' }
-];
-
-export const PESTANAS_ACOMPANAMIENTO: readonly PestanaGestor[] = [
-  { etiqueta: 'Seguimientos', ruta: '/seguimientos' },
-  { etiqueta: 'Incidencias', ruta: '/incidencias' }
+/** Subpáginas existentes de Prácticas; no comparten ni fusionan consultas. */
+export const PESTANAS_GESTION_PRACTICAS: readonly PestanaGestor[] = [
+  { etiqueta: 'Listado', ruta: '/practicas' },
+  { etiqueta: 'Estados y ciclo de vida', ruta: '/gestion-estados' },
+  { etiqueta: 'Seguimientos', ruta: '/seguimientos' }
 ];
 
 /**

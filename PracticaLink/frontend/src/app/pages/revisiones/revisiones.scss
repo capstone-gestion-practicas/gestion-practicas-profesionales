@@ -1,3 +1,5 @@
+@use '../../features/gestor/styles/gestor-ui' as ui;
+
 .review-content { --background: var(--color-bg); }
 
 .review-wrapper {
@@ -310,4 +312,34 @@ ion-button:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .filtro { transition: none; }
+}
+
+:host-context(.gestor-ui) {
+  .review-wrapper { @include ui.page; }
+  .page-heading { @include ui.heading; }
+
+  .module-label { @include ui.help; margin-bottom: var(--space-2); font-size: var(--font-size-meta); text-transform: none; letter-spacing: normal; }
+  .heading-subtitle { @include ui.help; }
+
+  .campo input, .campo select { min-height: 44px; }
+  .filtro { min-height: 44px; }
+}
+
+:host-context(.gestor-ui) {
+  .review-wrapper { padding: var(--space-3) var(--space-4); }
+  .page-heading { margin-bottom: var(--space-3); }
+  .panel-solicitudes { padding: var(--space-3); }
+  .tabla-solicitudes { table-layout: fixed; overflow-wrap: anywhere; }
+  .tabla-solicitudes td { padding: 6px 8px; }
+  .tabla-solicitudes th { padding: 6px 8px; text-transform: none; letter-spacing: normal; }
+  .tabla-solicitudes th:first-child { width: 30%; }
+  .tabla-solicitudes th:nth-child(2) { width: 24%; }
+  .tabla-solicitudes th:last-child { width: 20%; }
+  .tabla-solicitudes ion-button, .solicitud-tarjeta ion-button { max-width: 100%; min-width: 0; margin: 0; --padding-start: 8px; --padding-end: 8px; --padding-top: 4px; --padding-bottom: 4px; }
+  .paginacion { margin-top: var(--space-3); padding-top: var(--space-2); }
+  .solicitud-tarjeta { gap: var(--space-2); padding: var(--space-2); min-width: 0; box-sizing: border-box; overflow-wrap: anywhere; }
+  .lista-tarjetas { gap: var(--space-2); grid-template-columns: minmax(0, 1fr); }
+  .tarjeta__cabecera { flex-wrap: wrap; }
+  .tarjeta__cabecera > div, .tarjeta__datos div { min-width: 0; }
+  .paginacion__controles { flex-wrap: wrap; }
 }

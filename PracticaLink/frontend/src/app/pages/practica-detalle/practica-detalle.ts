@@ -1,10 +1,11 @@
 import { InformeFinal } from '../../features/informe-final/informe-final';
+import { EstadoBadge } from '../../shared/components/estado-badge/estado-badge';
 import { SupervisionAdmin } from '../../features/administrador/supervision-admin';
 import { OperacionAcademica } from '../../features/administrador/operacion-academica';
 import { muestraEspacioAdministrador } from '../../core/navigation/espacio-administrador';
 import { SesionService } from '../../core/session/sesion.service';
 import { muestraEspacioGestor } from '../../core/navigation/espacio-gestor';
-import { filtrosRetornoPracticas } from '../../core/navigation/retorno-practicas';
+import { contextoDetalleGestor, contextoRetornoGestor, filtrosRetornoPracticas, retornoGestor } from '../../core/navigation/retorno-practicas';
 import { IncidenciaEstado } from './incidencia-estado';
 import { IncidenciaHistorialItem } from '../../core/models/incidencia.models';
 import { SeguimientoHistorialItem } from '../../core/models/seguimiento.models';
@@ -12,7 +13,7 @@ import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Params, Router } from '@angular/router';
 import { IonButton, IonContent, IonSpinner } from '@ionic/angular';
 import { Subscription } from 'rxjs';
 import {
@@ -32,11 +33,14 @@ import { formatearFechaCalendario, formatearFechaHoraChile } from '../../core/ut
   selector: 'app-practica-detalle', standalone: true,
   imports: [
     CommonModule, SupervisionAdmin, OperacionAcademica, FormsModule, IonButton, IonContent, IonSpinner, IncidenciaEstado, DocenteAsignacion, InformeFinal,
-    CierrePractica
+    CierrePractica, EstadoBadge
   ],
   templateUrl: './practica-detalle.html', styleUrl: './practica-detalle.scss'
 })
 export class PracticaDetalle implements OnInit, OnDestroy {
+  private restaurandoContexto = true;
+  incidenciaObjetivo: number | null = null;
+  avisoIncidenciaObjetivo = '';
   get espacioAdmin(): boolean { return muestraEspacioAdministrador(this.auth.contexto()); }
   detalle: PracticaDetalleGestionResponse | null = null;
   cargando = false;
@@ -189,16 +193,22 @@ export class PracticaDetalle implements OnInit, OnDestroy {
       this.incidenciasConsultadas = false;
       this.errorIncidencias = '';
       this.idPractica = parametros.get('id') ?? '';
+      this.restaurandoContexto = true;
       this.vistaHistorial = 'seguimientos';
       this.cargar();
       this.historialHabilitado = this.idValido();
       if (this.historialHabilitado) {
-        this.cargarHistorial(0);
-        this.cargarSeguimientos(0);
+        const contexto = this.espacioGestor ? contextoDetalleGestor(this.route.snapshot?.queryParamMap) : {};
+        this.incidenciaObjetivo = typeof contexto['incidencia'] === 'number' ? contexto['incidencia'] : null;
+        this.cargarHistorial(Number(contexto['offset_antecedentes'] ?? 0));
+        this.cargarSeguimientos(Number(contexto['offset_seguimientos'] ?? 0));
+        this.offsetIncidencias = Number(contexto['offset_incidencias'] ?? 0);
+        if (contexto['vista'] === 'antecedentes') this.vistaHistorial = 'antecedentes';
         if (this.route.snapshot?.queryParamMap?.get('vista') === 'incidencias') {
           this.seleccionarVista('incidencias');
         }
       }
+      this.restaurandoContexto = false;
     });
   }
 
@@ -323,11 +333,39 @@ export class PracticaDetalle implements OnInit, OnDestroy {
   }
 
   registrarSeguimiento(): void {
+    if (this.espacioGestor) {
+      void this.router.navigate(['/practicas', this.idPractica, 'seguimiento', 'nuevo'], {
+        queryParams: this.contextoFormulario()
+      });
+      return;
+    }
     this.router.navigate(['/practicas', this.idPractica, 'seguimiento', 'nuevo']);
   }
 
   registrarIncidencia(): void {
+    if (this.espacioGestor) {
+      void this.router.navigate(['/practicas', this.idPractica, 'incidencias', 'nueva'], {
+        queryParams: this.contextoFormulario()
+      });
+      return;
+    }
     this.router.navigate(['/practicas', this.idPractica, 'incidencias', 'nueva']);
+  }
+
+  private contextoFormulario(): Params {
+    return {
+      ...contextoRetornoGestor(this.route.snapshot?.queryParamMap), vista: this.vistaHistorial,
+      ...(this.offsetSeguimientos ? { offset_seguimientos: this.offsetSeguimientos } : {}),
+      ...(this.offsetIncidencias ? { offset_incidencias: this.offsetIncidencias } : {}),
+      ...(this.offsetHistorial ? { offset_antecedentes: this.offsetHistorial } : {}),
+      ...(this.incidenciaObjetivo ? { incidencia: this.incidenciaObjetivo } : {})
+    };
+  }
+
+  private sincronizarDetalle(): void {
+    if (!this.espacioGestor || this.restaurandoContexto) return;
+    void this.router.navigate([], { relativeTo: this.route,
+      queryParams: this.contextoFormulario(), replaceUrl: true });
   }
 
   seleccionarVista(vista: 'seguimientos' | 'incidencias' | 'antecedentes'): void {
@@ -335,6 +373,19 @@ export class PracticaDetalle implements OnInit, OnDestroy {
     if (vista === 'incidencias' && !this.incidenciasConsultadas && !this.errorIncidencias) {
       this.cargarIncidencias();
     }
+    this.sincronizarDetalle();
+  }
+
+  navegarPestanas(evento: KeyboardEvent): void {
+    if (this.gestionPendiente || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(evento.key)) return;
+    evento.preventDefault();
+    const vistas = ['seguimientos', 'incidencias', 'antecedentes'] as const;
+    const actual = vistas.indexOf(this.vistaHistorial);
+    const indice = evento.key === 'Home' ? 0 : evento.key === 'End' ? vistas.length - 1
+      : (actual + (evento.key === 'ArrowRight' ? 1 : -1) + vistas.length) % vistas.length;
+    this.seleccionarVista(vistas[indice]);
+    (evento.currentTarget as HTMLElement).parentElement
+      ?.querySelector<HTMLButtonElement>(`#detalle-tab-${vistas[indice]}`)?.focus();
   }
 
   formatearFechaRegistro(fecha: string): string {
@@ -431,6 +482,7 @@ export class PracticaDetalle implements OnInit, OnDestroy {
     }
     this.incidenciaSeleccionada = null;
     this.consultaIncidencias?.unsubscribe();
+    this.avisoIncidenciaObjetivo = '';
     this.offsetIncidencias = offset;
     this.registrosIncidencia = [];
     this.hayMasIncidencias = false;
@@ -445,6 +497,13 @@ export class PracticaDetalle implements OnInit, OnDestroy {
         this.hayMasIncidencias = historial.hay_mas;
         this.cargandoIncidencias = false;
         this.incidenciasConsultadas = true;
+        this.avisoIncidenciaObjetivo = '';
+        if (this.incidenciaObjetivo !== null) {
+          const seleccionada = historial.items.find(item => item.id_incidencia === this.incidenciaObjetivo
+            && String(item.id_practica) === this.idPractica);
+          if (seleccionada) this.seleccionarIncidencia(seleccionada);
+          else this.avisoIncidenciaObjetivo = 'La incidencia seleccionada no está disponible en esta página. Puedes consultar las otras páginas del historial.';
+        }
       },
       error: (error: HttpErrorResponse) => {
         this.cargandoIncidencias = false;
@@ -469,56 +528,81 @@ export class PracticaDetalle implements OnInit, OnDestroy {
     if (!this.puedeConsultarIncidencias || this.gestionPendiente) return;
     this.mensajeGestion = '';
     this.incidenciaSeleccionada = incidencia;
+    if (this.espacioGestor) this.incidenciaObjetivo = incidencia.id_incidencia;
+    this.sincronizarDetalle();
   }
 
   actualizarIncidencias(mensaje: string): void {
     this.gestionPendiente = false;
     this.mensajeGestion = mensaje;
+    this.incidenciaObjetivo = null;
+    this.avisoIncidenciaObjetivo = '';
     this.cargarIncidencias();
+    this.sincronizarDetalle();
   }
 
   anteriorIncidencias(): void {
     if (!this.cargandoIncidencias && this.offsetIncidencias > 0) {
       this.cargarIncidencias(Math.max(0, this.offsetIncidencias - this.limitIncidencias));
+      this.sincronizarDetalle();
     }
   }
 
   siguienteIncidencias(): void {
     if (!this.cargandoIncidencias && this.hayMasIncidencias) {
       this.cargarIncidencias(this.offsetIncidencias + this.limitIncidencias);
+      this.sincronizarDetalle();
     }
   }
 
   anteriorSeguimientos(): void {
     if (!this.cargandoSeguimientos && this.offsetSeguimientos > 0) {
       this.cargarSeguimientos(Math.max(0, this.offsetSeguimientos - this.limitSeguimientos));
+      this.sincronizarDetalle();
     }
   }
 
   siguienteSeguimientos(): void {
     if (!this.cargandoSeguimientos && this.hayMasSeguimientos) {
       this.cargarSeguimientos(this.offsetSeguimientos + this.limitSeguimientos);
+      this.sincronizarDetalle();
     }
   }
 
   anteriorHistorial(): void {
     if (!this.cargandoHistorial && this.offsetHistorial > 0) {
       this.cargarHistorial(Math.max(0, this.offsetHistorial - this.limitHistorial));
+      this.sincronizarDetalle();
     }
   }
 
   siguienteHistorial(): void {
     if (!this.cargandoHistorial && this.hayMasHistorial) {
       this.cargarHistorial(this.offsetHistorial + this.limitHistorial);
+      this.sincronizarDetalle();
     }
   }
 
   volver(): void {
+    const retorno = this.espacioGestor ? retornoGestor(this.route.snapshot?.queryParamMap) : null;
+    if (retorno) {
+      if (Object.keys(retorno.filtros).length) {
+        void this.router.navigate([retorno.ruta], { queryParams: retorno.filtros });
+      } else {
+        void this.router.navigate([retorno.ruta]);
+      }
+      return;
+    }
     const filtros = filtrosRetornoPracticas(this.route.snapshot?.queryParamMap);
     if (filtros && Object.keys(filtros).length > 0) {
       void this.router.navigate(['/practicas'], { queryParams: filtros });
     } else {
       void this.router.navigate(['/practicas']);
     }
+  }
+
+  get etiquetaVolver(): string {
+    const retorno = this.espacioGestor ? retornoGestor(this.route.snapshot?.queryParamMap) : null;
+    return `← Volver a ${retorno?.etiqueta ?? 'prácticas'}`;
   }
 }

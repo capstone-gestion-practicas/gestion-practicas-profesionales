@@ -1,3 +1,5 @@
+@use '../styles/gestor-ui' as ui;
+
 :host {
   display: block;
 }
@@ -45,4 +47,10 @@
 .cierre__exito {
   color: var(--color-success-on);
   font-weight: 600;
+}
+
+:host-context(.gestor-ui) {
+
+  .cierre { padding: var(--space-4); }
+  .cierre__acciones { gap: var(--space-3); align-items: center; }
 }

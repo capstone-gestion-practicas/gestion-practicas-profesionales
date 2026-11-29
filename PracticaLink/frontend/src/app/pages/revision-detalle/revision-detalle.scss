@@ -1,3 +1,5 @@
+@use '../../features/gestor/styles/gestor-ui' as ui;
+
 .detalle-content { --background: var(--color-bg); }
 
 .detalle-wrapper {
@@ -248,4 +250,15 @@ ion-textarea:focus-within {
   .panel-revision { padding: var(--space-3); }
   .acciones { justify-content: stretch; }
   .acciones ion-button { flex: 1 1 auto; }
+}
+
+:host-context(.gestor-ui) {
+  .detalle-wrapper { @include ui.page; }
+  .cabecera-solicitud { @include ui.heading; }
+
+  @include ui.list-details;
+
+  .etiqueta, .ayuda, .subtitulo { @include ui.help; }
+  .etiqueta { font-size: var(--font-size-meta); text-transform: none; letter-spacing: normal; }
+  .bloque, .panel-revision { @include ui.surface; }
 }

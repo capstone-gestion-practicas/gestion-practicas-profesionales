@@ -58,6 +58,19 @@ describe('RegistroPractica', () => {
     localStorage.removeItem('practicalink.registros-practica');
   });
 
+  it('reintenta la lectura inicial sin enviar formularios', () => {
+    practicaService.obtenerDetalle.and.returnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+    fixture.componentInstance.ngOnInit(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+    practicaService.obtenerDetalle.and.returnValue(of(detalle));
+    const boton = Array.from(fixture.nativeElement.querySelectorAll('ion-button') as NodeListOf<HTMLElement>)
+      .find(item => item.textContent?.trim() === 'Reintentar carga de práctica')!;
+    boton.click(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('form')).not.toBeNull();
+    expect(practicaService.registrarSeguimiento).not.toHaveBeenCalled();
+    expect(practicaService.registrarIncidencia).not.toHaveBeenCalled();
+  });
+
   it('requires the mandatory follow-up fields', () => {
     fixture.componentInstance.guardar();
     expect(fixture.componentInstance.error).toContain('campos obligatorios');

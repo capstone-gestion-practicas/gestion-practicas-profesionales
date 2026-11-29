@@ -1,3 +1,5 @@
+@use '../gestor/styles/gestor-ui' as ui;
+
 :host { display: block; margin-block: 1rem; }
 section { padding: 1.25rem; border: 1px solid var(--ion-color-light-shade, #dce2e8); border-radius: 1rem; background: var(--ion-background-color, white); }
 h2 { margin-top: 0; font-size: 1.2rem; }
@@ -8,3 +10,20 @@ label { display: block; margin-block: 1rem; }
 input { display: block; max-width: 100%; margin-top: .5rem; }
 [role=alert] { color: var(--ion-color-danger, #aa1728); }
 p { overflow-wrap: anywhere; }
+
+:host-context(.gestor-ui) {
+
+  section { @include ui.surface; padding: var(--space-4); }
+  h2 { font-size: var(--font-size-section-title); }
+  p { @include ui.help; }
+  button { border-radius: var(--radius-sm); font: inherit; font-size: var(--font-size-small); font-weight: 600; }
+  button:hover:not(:disabled) { background: var(--color-surface-muted); }
+  [role='alert'] { color: var(--color-danger); }
+}
+
+:host-context(.compact-detail) {
+  margin-block: 0;
+  section { padding: 12px; }
+  p { margin-block: 8px; }
+  button { min-height: 44px; }
+}

@@ -12,6 +12,8 @@ import { PracticaDetalleGestionResponse } from '../../core/models/practica.model
 import { PracticaService } from '../../core/services/practica.service';
 import { IncidenciaCreate, TIPOS_INCIDENCIA } from '../../core/models/incidencia.models';
 import { AuthStore } from '../../core/store/auth.store';
+import { muestraEspacioGestor } from '../../core/navigation/espacio-gestor';
+import { contextoDetalleGestor, retornoGestor } from '../../core/navigation/retorno-practicas';
 
 @Component({
   selector: 'app-registro-practica',
@@ -21,6 +23,7 @@ import { AuthStore } from '../../core/store/auth.store';
   styleUrl: './registro-practica.scss'
 })
 export class RegistroPractica implements OnInit, OnDestroy {
+  get espacioGestor(): boolean { return muestraEspacioGestor(this.authStore.contexto()); }
   detalle: PracticaDetalleGestionResponse | null = null;
   tipo: 'seguimiento' | 'incidencia' = 'seguimiento';
   idPractica = '';
@@ -108,6 +111,17 @@ export class RegistroPractica implements OnInit, OnDestroy {
   }
 
   cancelar(): void {
+    if (this.espacioGestor) {
+      const queryParams = contextoDetalleGestor(this.route.snapshot?.queryParamMap);
+      if (this.esIncidencia && this.fechaIncidencia) {
+        queryParams['vista'] = 'incidencias';
+        delete queryParams['offset_incidencias'];
+      }
+      if (Object.keys(queryParams).length) {
+        void this.router.navigate(['/practicas', this.idPractica], { queryParams });
+        return;
+      }
+    }
     if (this.esIncidencia && this.fechaIncidencia) {
       this.router.navigate(['/practicas', this.idPractica], { queryParams: { vista: 'incidencias' } });
       return;
@@ -115,8 +129,31 @@ export class RegistroPractica implements OnInit, OnDestroy {
     this.router.navigate(['/practicas', this.idPractica]);
   }
 
+  reintentarCarga(): void {
+    if (this.puedeReintentarCarga) {
+      this.cargarFormulario(this.idPractica);
+    }
+  }
+
+  get puedeReintentarCarga(): boolean {
+    return !!this.error && !this.detalle && !this.cargando && this.idValido();
+  }
+
   navegarA(ruta: string): void {
     this.router.navigate([ruta]);
+  }
+
+  get etiquetaListado(): string {
+    return this.espacioGestor ? retornoGestor(this.route.snapshot?.queryParamMap)?.etiqueta ?? 'Prácticas' : 'Seguimiento';
+  }
+
+  volverAlListado(): void {
+    const retorno = this.espacioGestor ? retornoGestor(this.route.snapshot?.queryParamMap) : null;
+    if (retorno) {
+      void this.router.navigate([retorno.ruta], { queryParams: retorno.filtros });
+    } else {
+      this.navegarA('/practicas');
+    }
   }
 
   guardar(): void {

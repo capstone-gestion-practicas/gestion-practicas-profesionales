@@ -1,12 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { PracticaEstadoResumen } from '../../core/models/practica.models';
 import { SeguimientoResponse, SeguimientosHistorialResponse } from '../../core/models/seguimiento.models';
 import { PracticaService } from '../../core/services/practica.service';
 import { Seguimientos } from './seguimientos';
+import { PRESENTACION_ESTADOS_PRACTICA } from '../../shared/components/estado-badge/estado-badge';
 import { codigosInternosVisibles } from '../../shared/testing/codigos-internos';
 import { AuthStore } from '../../core/store/auth.store';
 
@@ -62,6 +63,54 @@ describe('Seguimientos (contrato EP05)', () => {
   });
 
   afterEach(() => fixture.destroy());
+
+  for (const [estado, presentacion] of Object.entries(PRESENTACION_ESTADOS_PRACTICA)) {
+    it(`encuentra ${estado} por código y etiqueta presentada sin peticiones adicionales`, () => {
+      TestBed.inject(AuthStore).setContexto({
+        usuario: { id_usuario: 21, nombre: 'Cuenta', apellido: 'Sintética', correo: 'cuenta@example.invalid' },
+        roles: ['GESTOR'], perfil: null, practica_actual: null
+      });
+      component.practicas = [{ ...practica, estado }];
+      for (const q of [estado, presentacion.etiqueta]) {
+        component.busqueda = q;
+        fixture.detectChanges();
+        expect(component.paginaCompacta.items.map(p => p.id_practica)).toEqual([5]);
+        expect(fixture.nativeElement.querySelector('app-estado-badge')?.textContent).toContain(presentacion.etiqueta);
+      }
+      expect(service.listarPracticasParaGestion).toHaveBeenCalledTimes(1);
+      expect(service.obtenerSeguimientos).not.toHaveBeenCalled();
+      expect(service.registrarSeguimiento).not.toHaveBeenCalled();
+    });
+  }
+
+  it('permite reintentar una carga fallida sin registrar seguimientos', () => {
+    service.listarPracticasParaGestion.and.returnValue(throwError(() => new Error('Sin conexión')));
+    component.practicas = []; component.cargar(); fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('No hay prácticas activas');
+    service.listarPracticasParaGestion.and.returnValue(of([practica]));
+    const boton = Array.from(fixture.nativeElement.querySelectorAll('ion-button') as NodeListOf<HTMLElement>)
+      .find(item => item.textContent?.trim() === 'Reintentar prácticas')!;
+    boton.click(); fixture.detectChanges();
+    expect(component.practicas.length).toBe(1); expect(component.error).toBe('');
+    expect(service.registrarSeguimiento).not.toHaveBeenCalled();
+  });
+
+  it('GESTOR presenta estados legibles sin convertir todos en éxito; administración conserva su presentación', () => {
+    const auth = TestBed.inject(AuthStore);
+    const usuario = { id_usuario: 21, nombre: 'Cuenta', apellido: 'Sintética', correo: 'cuenta@example.invalid' };
+    auth.setContexto({ usuario, roles: ['GESTOR'], perfil: null, practica_actual: null });
+    component.practicas = [{ ...practica, estado: 'REGISTRADA' }, { ...practica, id_practica: 6, estado: 'EN_CURSO' }];
+    fixture.detectChanges();
+    const badges: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('app-estado-badge'));
+    expect(badges.map(badge => badge.textContent?.trim())).toEqual(['Registrada', 'En curso']);
+    expect(fixture.nativeElement.querySelector('.estado-badge--neutral')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('ion-badge')).toBeNull();
+    auth.setContexto({ usuario, roles: ['ADMINISTRADOR'], perfil: null, practica_actual: null });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-estado-badge')).toBeNull();
+    expect(fixture.nativeElement.querySelector('ion-badge')?.textContent?.trim()).toBe('REGISTRADA');
+    expect(service.registrarSeguimiento).not.toHaveBeenCalled();
+  });
 
   function preparar(tipo: string | null, observacion = 'Avance sintético'): void {
     component.fechas.set(practica.id_practica, '2026-01-15');
@@ -133,9 +182,11 @@ describe('Seguimientos (contrato EP05)', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('ion-textarea')).toBeNull();
     component.abrirRegistro(practica);
-    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/practicas', 5, 'seguimiento', 'nuevo']);
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/practicas', 5, 'seguimiento', 'nuevo'], {
+      queryParams: { origen: 'seguimientos', vista: 'seguimientos' }
+    });
     component.abrirDetalle(practica);
-    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/practicas', 5]);
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/practicas', 5], { queryParams: { origen: 'seguimientos' } });
     expect(service.registrarSeguimiento).not.toHaveBeenCalled();
     expect(service.obtenerSeguimientos).not.toHaveBeenCalled();
   });

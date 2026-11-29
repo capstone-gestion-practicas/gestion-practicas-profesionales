@@ -1,8 +1,8 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { provideIonicAngular } from '@ionic/angular';
-import { Observable, of } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 
 import { ContextoUsuarioResponse } from '../../../../core/models/auth.models';
 import { AuthStore } from '../../../../core/store/auth.store';
@@ -76,6 +76,48 @@ describe('Notificaciones: presentación del GESTOR', () => {
     Array.from(fixture.nativeElement.querySelectorAll('.chip') as NodeListOf<HTMLElement>)
       .find(item => item.textContent?.replace(/\s+/g, ' ').trim().startsWith(etiqueta));
 
+  it('restaura solo filtros enumerados al regresar a la campana', async () => {
+    configurar([nueva(1, 'NUEVA_PRACTICA', false)]);
+    spyOnProperty(TestBed.inject(ActivatedRoute).snapshot, 'queryParamMap', 'get')
+      .and.returnValue(convertToParamMap({ filtro_notificaciones: 'no_leidas' }));
+    await renderizar(); expect(fixture.componentInstance.filtro).toBe('no_leidas');
+    const enlace = fixture.nativeElement.querySelector('.btn-accion') as HTMLAnchorElement;
+    expect(enlace.getAttribute('href')).toContain('filtro_notificaciones=no_leidas');
+  });
+
+  it('informa fallos individuales y de lote sin alterar lectura ni contador', async () => {
+    configurar([nueva(1, 'NUEVA_PRACTICA', false)]); await renderizar();
+    marcarLeida.and.returnValue(throwError(() => new Error('Sin conexión')));
+    fixture.componentInstance.marcarComoLeida(fixture.componentInstance.notificaciones[0]); await renderizar();
+    expect(texto()).toContain('No fue posible marcar la notificación');
+    expect(noLeidas()).toBe(1); expect(fixture.componentInstance.notificaciones[0].fecha_leida).toBeNull();
+    marcarTodasLeidas.and.returnValue(throwError(() => new Error('Sin conexión')));
+    fixture.componentInstance.marcarTodas(); await renderizar();
+    expect(texto()).toContain('No fue posible marcar las notificaciones'); expect(noLeidas()).toBe(1);
+    expect(fixture.componentInstance.notificaciones[0].fecha_leida).toBeNull();
+  });
+
+  it('una consulta fallida muestra datos no disponibles y conserva los valores anteriores', async () => {
+    configurar([nueva(1, 'NUEVA_PRACTICA', false)]); await renderizar();
+    spyOn(TestBed.inject(NotificacionService), 'listar').and.returnValue(throwError(() => new Error('Sin conexión')));
+    fixture.componentInstance.cargar(); await renderizar();
+    expect(texto()).toContain('Cantidad sin leer no disponible.');
+    expect(texto()).not.toContain('No tienes notificaciones sin leer.');
+    expect(texto()).not.toContain('Sin resultados');
+    expect(noLeidas()).toBe(1); expect(fixture.componentInstance.notificaciones.length).toBe(1);
+    expect(fixture.nativeElement.querySelector('.chip__cuenta').textContent).toContain('—');
+  });
+
+  it('bloquea doble lectura y lectura de lote mientras hay una individual pendiente', async () => {
+    configurar([nueva(1, 'NUEVA_PRACTICA', false)]); await renderizar();
+    const pendiente = new Subject<void>(); marcarLeida.and.returnValue(pendiente);
+    const item = fixture.componentInstance.notificaciones[0];
+    fixture.componentInstance.marcarComoLeida(item); fixture.componentInstance.marcarComoLeida(item);
+    fixture.componentInstance.marcarTodas();
+    expect(marcarLeida).toHaveBeenCalledTimes(1); expect(marcarTodasLeidas).not.toHaveBeenCalled();
+    pendiente.next(); pendiente.complete(); await renderizar(); expect(noLeidas()).toBe(0);
+  });
+
   beforeEach(() => {
     permisoOriginal = Object.getOwnPropertyDescriptor(Notification, 'permission');
     fijarPermiso('granted');
@@ -97,10 +139,10 @@ describe('Notificaciones: presentación del GESTOR', () => {
       expect(texto()).toContain('Tienes 1 sin leer.');
     });
 
-    it('sin no leídas dice «Estás al día» y oculta «Marcar todas como leídas»', async () => {
+    it('sin no leídas informa de lectura y oculta «Marcar todas como leídas»', async () => {
       configurar([nueva(1, 'NUEVA_PRACTICA', true)]);
       await renderizar();
-      expect(texto()).toContain('Estás al día.');
+      expect(texto()).toContain('No tienes notificaciones sin leer.');
       expect(texto()).not.toContain('Marcar todas como leídas');
     });
 
@@ -206,7 +248,7 @@ describe('Notificaciones: presentación del GESTOR', () => {
     it('la acción navega a la entidad con un enlace real y marca la notificación', async () => {
       await renderizar();
       const enlace = fixture.nativeElement.querySelector('a.btn-accion') as HTMLAnchorElement;
-      expect(enlace.getAttribute('href')).toBe('/revisiones/7');
+      expect(enlace.getAttribute('href')).toBe('/revisiones/7?origen=notificaciones&filtro_notificaciones=todas');
       enlace.click();
       expect(marcarLeida).toHaveBeenCalledWith(1);
     });
@@ -222,7 +264,7 @@ describe('Notificaciones: presentación del GESTOR', () => {
       await renderizar();
       chip('Incidencias')?.click();
       fixture.detectChanges();
-      expect(texto()).toContain('Estás al día');
+      expect(texto()).toContain('Sin resultados');
       expect(texto()).toContain('No hay notificaciones en este filtro.');
     });
   });

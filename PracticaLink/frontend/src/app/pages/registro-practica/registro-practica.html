@@ -4,13 +4,13 @@
       <div class="breadcrumb">
         <button type="button" (click)="navegarA('/home')">PracticaLink</button>
         <span aria-hidden="true">›</span>
-        <button type="button" (click)="navegarA('/practicas')">Seguimiento</button>
+        <button type="button" (click)="volverAlListado()">{{ etiquetaListado }}</button>
       </div>
       <ion-button fill="outline" (click)="cancelar()">Volver al detalle</ion-button>
     </header>
 
     <section class="page-heading">
-      <p class="eyebrow">EP04 · SEGUIMIENTO E INCIDENCIAS</p>
+      @if (!espacioGestor) { <p class="eyebrow">EP04 · SEGUIMIENTO E INCIDENCIAS</p> }
       <h1>{{ esIncidencia ? 'Registrar incidencia' : 'Registrar seguimiento' }}</h1>
       <p>{{ esIncidencia
         ? 'Registra una situación que requiere atención durante el desarrollo de la práctica.'
@@ -21,6 +21,9 @@
       <div class="loading"><ion-spinner></ion-spinner><p>Cargando práctica...</p></div>
     } @else if (error && !detalle) {
       <p class="form-error" role="alert">{{ error }}</p>
+      @if (puedeReintentarCarga) {
+        <ion-button fill="outline" (click)="reintentarCarga()">Reintentar carga de práctica</ion-button>
+      }
     } @else if (detalle; as practica) {
       <section class="form-panel">
         <div class="form-panel-heading">
@@ -63,7 +66,7 @@
               <div class="field">
                 <label for="estado-incidencia">Estado inicial</label>
                 <input id="estado-incidencia" value="PENDIENTE" readonly />
-                <small>La fecha y hora se asignarán en el servidor al registrar.</small>
+                <small>{{ espacioGestor ? 'La fecha y hora se registran automáticamente.' : 'La fecha y hora se asignarán en el servidor al registrar.' }}</small>
               </div>
               <div class="field full-width">
                 <label for="descripcion-incidencia">Descripción de la situación *</label>
@@ -91,7 +94,7 @@
                   placeholder="Describe avances, acuerdos o aspectos relevantes del seguimiento..."></textarea>
                 <small>Incluye información concreta para dar continuidad al proceso. Máximo 2.000 caracteres.</small>
               </div>
-              <p class="form-note full-width">El seguimiento se guarda en el servidor. Puedes consultarlo en el historial de esta práctica.</p>
+              <p class="form-note full-width">{{ espacioGestor ? 'Puedes consultar el seguimiento en el historial de esta práctica.' : 'El seguimiento se guarda en el servidor. Puedes consultarlo en el historial de esta práctica.' }}</p>
             }
           </div>
 
@@ -100,12 +103,12 @@
 
           @if (esIncidencia) {
             @if (!incidenciaHabilitada) {
-              <p class="form-error">Solo se pueden registrar incidencias en prácticas EN_CURSO.</p>
+              <p class="form-error">{{ espacioGestor ? 'Solo se pueden registrar incidencias cuando la práctica está en curso.' : 'Solo se pueden registrar incidencias en prácticas EN_CURSO.' }}</p>
             }
             @if (fechaIncidencia) {
               <p class="form-note">Fecha registrada: <time [attr.datetime]="fechaIncidencia">{{ fechaIncidenciaVisible(fechaIncidencia) }}</time> (America/Santiago).</p>
             }
-            <p class="form-note">Consulta las incidencias guardadas en la pestaña Incidencias del detalle de práctica. Los datos locales de demostración no se muestran ni se migran.</p>
+            <p class="form-note">Consulta las incidencias guardadas en la pestaña Incidencias del detalle de práctica.@if (!espacioGestor) { Los datos locales de demostración no se muestran ni se migran. }</p>
           }
 
           <footer class="form-actions">

@@ -103,6 +103,12 @@ describe('PracticaDetalle · cabecera y regreso al listado (etapa 3a)', () => {
     expect(router.navigate).toHaveBeenCalledOnceWith(['/practicas']);
   });
 
+  it('presenta En curso con EstadoBadge solo en el espacio Gestor', async () => {
+    await crear(['GESTOR']);
+    expect(raiz().querySelector('.summary-item app-estado-badge')?.textContent?.trim()).toBe('En curso');
+    expect(raiz().querySelector('.status-badge')).toBeNull();
+  });
+
   it('el regreso sigue disponible cuando el detalle responde 403', async () => {
     service.obtenerDetalle.and.returnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
     await crear(['GESTOR']);
