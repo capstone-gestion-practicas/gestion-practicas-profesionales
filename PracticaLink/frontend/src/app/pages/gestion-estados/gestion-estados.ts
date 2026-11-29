@@ -1,3 +1,4 @@
+import { numeroPagina, paginarLocal } from '../../features/gestor/listados/paginacion-local';
 import { EvaluacionService, EstadoAcademico, aprobacionVigente } from '../../features/evaluaciones/evaluacion.service';
 import {
   esCandidataCierre,
@@ -6,12 +7,14 @@ import {
   mensajeErrorConsultaAcademica
 } from '../../features/gestor/cierre-practica/cierre-reglas';
 import { CommonModule } from '@angular/common';
-import { Component, Injector, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, ElementRef, Injector, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { contextoRetornoGestor } from '../../core/navigation/retorno-practicas';
 import { Observable, Subscription, forkJoin, map } from 'rxjs';
-import { EstadoBadge } from '../../shared/components/estado-badge/estado-badge';
+import { EstadoBadge, presentarEstado } from '../../shared/components/estado-badge/estado-badge';
+import { PESTANAS_GESTION_PRACTICAS, PestanasGestor } from '../../features/gestor/pestanas/pestanas-gestor';
 import {
   IonBadge,
   IonButton,
@@ -44,6 +47,7 @@ import {
 import { PracticaService } from '../../core/services/practica.service';
 import { AuthStore } from '../../core/store/auth.store';
 import { esEspacioGestorDedicado } from '../../core/navigation/espacio-gestor';
+import { muestraEspacioGestor } from '../../core/navigation/espacio-gestor';
 import { muestraEspacioAdministrador } from '../../core/navigation/espacio-administrador';
 import { OperacionAcademica } from '../../features/administrador/operacion-academica';
 
@@ -52,6 +56,7 @@ import { OperacionAcademica } from '../../features/administrador/operacion-acade
   standalone: true,
   imports: [
     CommonModule,
+    PestanasGestor,
     OperacionAcademica,
     EstadoBadge,
     FormsModule,
@@ -78,6 +83,8 @@ import { OperacionAcademica } from '../../features/administrador/operacion-acade
   styleUrl: './gestion-estados.scss'
 })
 export class GestionEstados implements OnInit, OnDestroy {
+  readonly pestanas = PESTANAS_GESTION_PRACTICAS;
+  get espacioGestor(): boolean { return muestraEspacioGestor(this.authStore.contexto()); }
   get espacioAdmin(): boolean { return muestraEspacioAdministrador(this.authStore.contexto()); }
   private readonly injector = inject(Injector);
   private readonly consultasAcademicas = new Subscription();
@@ -94,7 +101,68 @@ export class GestionEstados implements OnInit, OnDestroy {
   readonly historiales = new Map<number, HistorialEstadoPractica[]>();
   cargando = true;
   error = '';
+  errorCambio = '';
+  readonly erroresCierre = new Map<number, string>();
   busqueda = '';
+  paginaActual = 1;
+  get paginaCompacta() { return paginarLocal(this.practicasCompactas(), this.paginaActual); }
+  cambiarPagina(pagina: number): void {
+    this.paginaActual = Math.max(1, Math.min(pagina, this.paginaCompacta.paginas));
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { pagina: this.paginaActual }, queryParamsHandling: 'merge' });
+  }
+  idPracticaEnPanel: number | null = null;
+  private readonly elemento: ElementRef<HTMLElement> = inject(ElementRef);
+
+  get practicaEnPanel(): PracticaEstadoResumen | null {
+    return this.paginaCompacta.items.find(practica => practica.id_practica === this.idPracticaEnPanel) ?? null;
+  }
+
+  seleccionarPractica(practica: PracticaEstadoResumen): void {
+    if (!this.espacioGestor || !this.paginaCompacta.items.some(item => item.id_practica === practica.id_practica)) return;
+    if (this.idPracticaEnPanel !== practica.id_practica) {
+      this.historialAbiertoId = null;
+      this.errorHistorial = '';
+    }
+    this.idPracticaEnPanel = practica.id_practica;
+    try {
+      sessionStorage.setItem(this.claveSeleccion(), JSON.stringify({
+        practica: practica.id_practica, q: this.busqueda, estado: this.filtroEstado,
+        pagina: this.paginaCompacta.pagina
+      }));
+    } catch { /* La selección funciona aunque el navegador bloquee el almacenamiento. */ }
+  }
+
+  moverSeleccion(evento: KeyboardEvent, indice: number): void {
+    const desplazamientos: Record<string, number> = {
+      ArrowDown: indice + 1, ArrowUp: indice - 1, Home: 0, End: this.paginaCompacta.items.length - 1
+    };
+    if (!Object.prototype.hasOwnProperty.call(desplazamientos, evento.key)) return;
+    evento.preventDefault();
+    const destino = Math.max(0, Math.min(desplazamientos[evento.key], this.paginaCompacta.items.length - 1));
+    const practica = this.paginaCompacta.items[destino];
+    if (!practica) return;
+    this.seleccionarPractica(practica);
+    this.elemento.nativeElement.querySelectorAll<HTMLButtonElement>('.lifecycle-select')[destino]?.focus();
+  }
+
+  private claveSeleccion(): string {
+    return `practicalink-gestor-estados:${this.authStore.contexto()?.usuario.id_usuario}`;
+  }
+
+  private restaurarSeleccion(): void {
+    this.idPracticaEnPanel = null;
+    try {
+      const guardada: unknown = JSON.parse(sessionStorage.getItem(this.claveSeleccion()) ?? 'null');
+      if (guardada && typeof guardada === 'object' && 'practica' in guardada
+          && typeof guardada.practica === 'number' && Number.isSafeInteger(guardada.practica) && guardada.practica > 0
+          && 'q' in guardada && guardada.q === this.busqueda
+          && 'estado' in guardada && guardada.estado === this.filtroEstado
+          && 'pagina' in guardada && guardada.pagina === this.paginaActual) {
+        this.idPracticaEnPanel = guardada.practica;
+      }
+    } catch { /* Un contexto inválido o inaccesible se trata como ausencia de selección. */ }
+  }
+
   filtroEstado: string | null = null;
   mensaje = '';
   errorHistorial = '';
@@ -122,7 +190,28 @@ export class GestionEstados implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.filtroEstado = this.route.snapshot.queryParamMap.get('estado')?.toUpperCase() ?? null;
+    if (this.espacioGestor) {
+      this.busqueda = this.route.snapshot.queryParamMap.get('q') ?? '';
+      this.paginaActual = numeroPagina(this.route.snapshot.queryParamMap.get('pagina'));
+      this.restaurarSeleccion();
+      const parametros = this.route.queryParamMap?.subscribe(params => {
+        this.busqueda = params.get('q') ?? '';
+        this.paginaActual = numeroPagina(params.get('pagina'));
+        this.filtroEstado = params.get('estado')?.toUpperCase() ?? null;
+        this.restaurarSeleccion();
+      });
+      if (parametros) this.consultasAcademicas.add(parametros);
+    }
     this.cargar();
+  }
+
+  cambiarBusqueda(valor: string | null | undefined): void {
+    this.busqueda = valor ?? '';
+    this.paginaActual = 1;
+    if (this.espacioGestor) {
+      void this.router.navigate([], { relativeTo: this.route, queryParams: { q: this.busqueda || null, pagina: null },
+        queryParamsHandling: 'merge', replaceUrl: true });
+    }
   }
 
   cargar(): void {
@@ -151,6 +240,10 @@ export class GestionEstados implements OnInit, OnDestroy {
     });
   }
 
+  reintentarCarga(): void {
+    if (this.error && !this.cargando) this.cargar();
+  }
+
   practicasFiltradas(): PracticaEstadoResumen[] {
     const consulta = this.busqueda.trim().toLocaleLowerCase();
     return this.practicas.filter(practica => {
@@ -160,10 +253,15 @@ export class GestionEstados implements OnInit, OnDestroy {
         practica.estudiante,
         practica.rut_estudiante,
         practica.centro_practica,
-        practica.estado
+        practica.estado,
+        presentarEstado(practica.estado).etiqueta
       ].some(valor => valor.toLocaleLowerCase().includes(consulta));
       return coincideEstado && coincideBusqueda;
     });
+  }
+
+  practicasCompactas(): PracticaEstadoResumen[] {
+    return [...this.practicasVencidas(), ...this.practicasEnSeguimiento()];
   }
 
   practicasVencidas(): PracticaEstadoResumen[] {
@@ -218,9 +316,10 @@ export class GestionEstados implements OnInit, OnDestroy {
 
   limpiarFiltroEstado(): void {
     this.filtroEstado = null;
+    this.paginaActual = 1;
     this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { estado: null },
+      queryParams: { estado: null, pagina: null },
       queryParamsHandling: 'merge',
       replaceUrl: true
     });
@@ -231,7 +330,7 @@ export class GestionEstados implements OnInit, OnDestroy {
     this.idEstadoSeleccionado = this.estadosDisponibles().some(estado => estado.id_estado === practica.id_estado)
       ? practica.id_estado : null;
     this.observacion = '';
-    this.error = '';
+    this.errorCambio = '';
     this.modalAbierto = true;
   }
 
@@ -249,14 +348,14 @@ export class GestionEstados implements OnInit, OnDestroy {
   guardarCambio(): void {
     const practica = this.practicaSeleccionada;
     const idEstado = this.idEstadoSeleccionado;
-    if (!practica || idEstado === null) return;
+    if (!practica || idEstado === null || this.guardando) return;
     if (!this.estadosDisponibles().some(estado => estado.id_estado === idEstado)) {
-      this.error = 'Selecciona un estado disponible. Aprobar, observar y rechazar requieren la revisión formal del gestor.';
+      this.errorCambio = 'Selecciona un estado disponible. Aprobar, observar y rechazar requieren la revisión formal del gestor.';
       return;
     }
 
     this.guardando = true;
-    this.error = '';
+    this.errorCambio = '';
     const estadoSeleccionado = this.estados.find(
       estado => estado.id_estado === idEstado
     );
@@ -285,7 +384,7 @@ export class GestionEstados implements OnInit, OnDestroy {
       },
       error: (error: HttpErrorResponse) => {
         this.guardando = false;
-        this.error = error.error?.detail ?? 'No fue posible actualizar el estado.';
+        this.errorCambio = error.error?.detail ?? 'No fue posible actualizar el estado.';
       }
     });
   }
@@ -315,7 +414,7 @@ export class GestionEstados implements OnInit, OnDestroy {
   finalizarPractica(practica: PracticaEstadoResumen): void {
     if (!this.puedeFinalizar(practica) || this.guardandoCierreId !== null) return;
     this.guardandoCierreId = practica.id_practica;
-    this.error = '';
+    this.erroresCierre.delete(practica.id_practica);
     this.practicaService.cerrarPractica(practica.id_practica, null).subscribe({
       next: respuesta => {
         this.mensaje = respuesta.mensaje;
@@ -327,7 +426,7 @@ export class GestionEstados implements OnInit, OnDestroy {
       error: (error: HttpErrorResponse) => {
         this.guardandoCierreId = null;
         this.estadosAcademicos.delete(practica.id_practica);
-        this.error = error.error?.detail ?? 'No fue posible finalizar la práctica.';
+        this.erroresCierre.set(practica.id_practica, error.error?.detail ?? 'No fue posible finalizar la práctica.');
       }
     });
   }
@@ -347,11 +446,11 @@ export class GestionEstados implements OnInit, OnDestroy {
     this.practicaService.obtenerHistorialEstados(idPractica).subscribe({
       next: historial => {
         this.historiales.set(idPractica, historial);
-        this.cargandoHistorialId = null;
+        if (this.cargandoHistorialId === idPractica) this.cargandoHistorialId = null;
       },
       error: () => {
-        this.cargandoHistorialId = null;
-        this.errorHistorial = 'No fue posible cargar el historial de esta práctica.';
+        if (this.cargandoHistorialId === idPractica) this.cargandoHistorialId = null;
+        if (this.historialAbiertoId === idPractica) this.errorHistorial = 'No fue posible cargar el historial de esta práctica.';
       }
     });
   }
@@ -383,6 +482,14 @@ export class GestionEstados implements OnInit, OnDestroy {
 
   /** Abre el detalle de la práctica, donde el gestor responsable puede asignar un docente. */
   verDetalle(practica: PracticaEstadoResumen): void {
+    if (this.espacioGestor) {
+      const queryParams = contextoRetornoGestor(convertToParamMap({
+        origen: 'gestion-estados', ...(this.paginaCompacta.pagina > 1 ? { pagina: this.paginaCompacta.pagina } : {}), ...(this.busqueda ? { q: this.busqueda } : {}),
+        ...(this.filtroEstado ? { estado: this.filtroEstado } : {})
+      }));
+      void this.router.navigate(['/practicas', practica.id_practica], { queryParams });
+      return;
+    }
     this.router.navigate(['/practicas', practica.id_practica]);
   }
 

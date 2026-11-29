@@ -57,10 +57,10 @@
       <div>
         <p class="notif-eyebrow">CENTRO DE NOTIFICACIONES</p>
         <h1>Notificaciones</h1>
-        <p class="notif-subtitulo">{{ subtituloGestor }}</p>
+        <p class="notif-subtitulo">{{ cargando ? 'Cargando notificaciones…' : error ? 'Cantidad sin leer no disponible.' : servicio.noLeidas() === 0 ? 'No tienes notificaciones sin leer.' : subtituloGestor }}</p>
       </div>
-      @if (servicio.noLeidas() > 0) {
-        <button type="button" class="btn-secundario" [disabled]="actualizando" (click)="marcarTodas()">
+      @if (!cargando && !error && servicio.noLeidas() > 0) {
+        <button type="button" class="btn-secundario" [disabled]="actualizando || lecturasEnCurso.size > 0" (click)="marcarTodas()">
           Marcar todas como leídas
         </button>
       }
@@ -84,16 +84,17 @@
       <p class="nota-push" role="status">{{ mensajePush }}</p>
     }
 
+    @if (errorLectura) { <p class="error-text" role="alert">{{ errorLectura }}</p> }
     <div class="chips" role="group" aria-label="Filtrar notificaciones">
       <button type="button" class="chip" [attr.aria-pressed]="filtro === 'todas'" (click)="elegirFiltro('todas')">
-        Todas <span class="chip__cuenta">({{ totalNotificaciones }})</span>
+        Todas <span class="chip__cuenta">({{ cargando ? '…' : error ? '—' : totalNotificaciones }})</span>
       </button>
       <button type="button" class="chip" [attr.aria-pressed]="filtro === 'no_leidas'" (click)="elegirFiltro('no_leidas')">
-        No leídas <span class="chip__cuenta">({{ totalNoLeidas }})</span>
+        No leídas <span class="chip__cuenta">({{ cargando ? '…' : error ? '—' : totalNoLeidas }})</span>
       </button>
       @for (opcion of filtrosSeccion; track opcion.valor) {
         <button type="button" class="chip" [attr.aria-pressed]="filtro === opcion.valor" (click)="elegirFiltro(opcion.valor)">
-          {{ opcion.etiqueta }} <span class="chip__cuenta">({{ totalSeccion(opcion.valor) }})</span>
+          {{ opcion.etiqueta }} <span class="chip__cuenta">({{ cargando ? '…' : error ? '—' : totalSeccion(opcion.valor) }})</span>
         </button>
       }
     </div>
@@ -108,7 +109,7 @@
     } @else if (visiblesGestor.length === 0) {
       <div class="estado-vacio" role="status">
         <span class="estado-vacio__icono" aria-hidden="true"><ion-icon name="checkmark-outline"></ion-icon></span>
-        <p class="estado-vacio__titulo">Estás al día</p>
+        <p class="estado-vacio__titulo">Sin resultados</p>
         <p>No hay notificaciones en este filtro.</p>
       </div>
     } @else {
@@ -140,10 +141,10 @@
                 </div>
                 <div class="fila__acciones">
                   @if (accionDe(notificacion); as accion) {
-                    <a class="btn-accion" [routerLink]="accion.comandos" (click)="marcarComoLeida(notificacion)">{{ accion.etiqueta }}</a>
+                    <a class="btn-accion" [routerLink]="accion.comandos" [queryParams]="contextoDestino" (click)="marcarComoLeida(notificacion)">{{ accion.etiqueta }}</a>
                   }
                   @if (!notificacion.fecha_leida) {
-                    <button type="button" class="btn-check" aria-label="Marcar como leída" (click)="marcarComoLeida(notificacion)">
+                    <button type="button" class="btn-check" [disabled]="actualizando || lecturasEnCurso.has(notificacion.id_notificacion)" aria-label="Marcar como leída" (click)="marcarComoLeida(notificacion)">
                       <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
                     </button>
                   }

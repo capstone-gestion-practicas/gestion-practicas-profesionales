@@ -1,8 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input, OnDestroy, OnInit } from '@angular/core';
+import { Component, Input, OnDestroy, OnInit, inject } from '@angular/core';
+import { AuthStore } from '../../../core/store/auth.store';
+import { muestraEspacioGestor } from '../../../core/navigation/espacio-gestor';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { IonButton, IonInput, IonItem, IonLabel, IonSpinner } from '@ionic/angular';
+import { IonButton, IonInput, IonItem, IonSpinner } from '@ionic/angular';
 import { Subscription } from 'rxjs';
 import { AsignacionDocenteDetalle, DocenteService } from '../../docente/docente.service';
 
@@ -21,9 +23,11 @@ function mensajeErrorCarga(status: number): string {
 }
 
 @Component({ selector: 'app-docente-asignacion', standalone: true,
-  imports: [CommonModule, FormsModule, IonButton, IonInput, IonItem, IonLabel, IonSpinner],
+  imports: [CommonModule, FormsModule, IonButton, IonInput, IonItem, IonSpinner],
   templateUrl: './docente-asignacion.html', styleUrl: './docente-asignacion.scss' })
 export class DocenteAsignacion implements OnInit, OnDestroy {
+  private readonly auth = inject(AuthStore);
+  get espacioGestor(): boolean { return muestraEspacioGestor(this.auth.contexto()); }
   @Input({ required: true }) idPractica!: number;
   idDocente = '';
   asignacion: AsignacionDocenteDetalle | null = null;

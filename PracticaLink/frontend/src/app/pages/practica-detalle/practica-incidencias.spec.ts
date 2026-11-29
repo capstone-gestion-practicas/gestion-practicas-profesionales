@@ -1,5 +1,6 @@
+import { renderizarEnViewport } from '../../shared/testing/renderizar-viewport';
 import { DocenteService } from '../../features/docente/docente.service';
-import { NavController } from '@ionic/angular';
+import { NavController, provideIonicAngular } from '@ionic/angular';
 import { By } from '@angular/platform-browser';
 import { HttpResponse } from '@angular/common/http';
 import { IncidenciaEstado } from './incidencia-estado';
@@ -46,7 +47,7 @@ describe('HU015 consulta persistente', () => {
     docentes.consultarAsignacion.and.returnValue(of({
       id_practica: 15, docente_actual: null, docentes_disponibles: []
     }));
-    await TestBed.configureTestingModule({ imports: [PracticaDetalle], providers: [
+    await TestBed.configureTestingModule({ imports: [PracticaDetalle], providers: [provideIonicAngular(),
       { provide: DocenteService, useValue: docentes },
       { provide: PracticaService, useValue: service },
       { provide: ActivatedRoute, useValue: { paramMap: parametros } },
@@ -64,6 +65,161 @@ describe('HU015 consulta persistente', () => {
   afterEach(() => fixture.destroy());
   function abrir(): void {
     component.seleccionarVista('incidencias'); fixture.detectChanges();
+  }
+
+  function seleccionarPrimera(): IncidenciaEstado {
+    const original = component.registrosIncidencia[0];
+    service.obtenerHistorialIncidencia.and.returnValue(of({
+      id_practica: 15, id_incidencia: original.id_incidencia, limit: 50, offset: 0, hay_mas: false,
+      items: [{ id_historial: 1, id_usuario: original.id_usuario, estado_anterior: null,
+        estado_nuevo: original.estado, fecha: original.fecha, comentario: null }]
+    }));
+    component.seleccionarIncidencia(original); fixture.detectChanges();
+    return fixture.debugElement.query(By.directive(IncidenciaEstado)).componentInstance as IncidenciaEstado;
+  }
+
+  it('preserves the selected instance, draft and history across tabs without extra reads', async () => {
+    abrir();
+    const panel = seleccionarPrimera();
+    panel.destino = 'RESUELTA'; panel.comentario = 'Borrador sintético';
+    fixture.detectChanges(); await fixture.whenStable();
+    const raiz = fixture.nativeElement as HTMLElement;
+    const desplegable = raiz.querySelector<HTMLDetailsElement>('.incident-information')!;
+    desplegable.open = true;
+    raiz.querySelector('#detalle-tab-incidencias')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); fixture.detectChanges();
+    expect(component.vistaHistorial).toBe('antecedentes');
+    expect(document.activeElement?.id).toBe('detalle-tab-antecedentes');
+    expect(raiz.querySelector<HTMLElement>('.inc-context')!.checkVisibility()).toBeFalse();
+    raiz.querySelector('#detalle-tab-antecedentes')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })); fixture.detectChanges();
+    expect(component.vistaHistorial).toBe('incidencias');
+    expect(document.activeElement?.id).toBe('detalle-tab-incidencias');
+    expect(fixture.debugElement.query(By.directive(IncidenciaEstado)).componentInstance).toBe(panel);
+    expect(panel.comentario).toBe('Borrador sintético');
+    expect(panel.destino).toBe('RESUELTA');
+    expect(desplegable.open).toBeTrue();
+    expect(service.obtenerHistorialIncidencia).toHaveBeenCalledTimes(1);
+    expect(service.obtenerIncidencias).toHaveBeenCalledTimes(1);
+    expect(service.cambiarEstadoIncidencia).not.toHaveBeenCalled();
+    expect(raiz.querySelectorAll('app-incidencia-estado').length).toBe(1);
+  });
+
+  it('resets the draft and keeps historical records read-only when selecting another incidence', () => {
+    abrir();
+    const panel = seleccionarPrimera();
+    panel.destino = 'RESUELTA'; panel.comentario = 'Borrador de otra incidencia';
+    service.obtenerHistorialIncidencia.and.returnValue(of({
+      id_practica: 15, id_incidencia: 3, items: [], limit: 50, offset: 0, hay_mas: false
+    }));
+    component.seleccionarIncidencia(historial.items[1]); fixture.detectChanges();
+    expect(panel.incidencia.id_incidencia).toBe(3);
+    expect(panel.comentario).toBe(''); expect(panel.destino).toBe('');
+    expect(panel.transiciones).toEqual([]);
+    expect(service.obtenerHistorialIncidencia).toHaveBeenCalledTimes(2);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.inc-context form')).toBeNull();
+    expect(root.querySelector('.inc-row.selected h3')!.textContent).toContain('#3');
+  });
+
+  it('keeps selection and tab controls unavailable while a change is pending', () => {
+    abrir(); seleccionarPrimera();
+    component.gestionPendiente = true; fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    for (const boton of root.querySelectorAll<HTMLIonButtonElement>('.inc-row ion-button')) expect(boton.disabled).toBeTrue();
+    for (const pestana of root.querySelectorAll<HTMLButtonElement>('[role="tab"]')) expect(pestana.disabled).toBeTrue();
+    component.seleccionarIncidencia(historial.items[1]);
+    expect(component.incidenciaSeleccionada?.id_incidencia).toBe(9);
+    expect(service.obtenerHistorialIncidencia).toHaveBeenCalledTimes(1);
+    expect(service.cambiarEstadoIncidencia).not.toHaveBeenCalled();
+  });
+
+  it('hides single-page controls and retains previous-page recovery after an empty response', () => {
+    service.obtenerIncidencias.and.returnValue(of({ ...historial, items: [historial.items[0]], hay_mas: false }));
+    abrir();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[aria-label="Paginación de incidencias"]')).toBeNull();
+    expect(root.querySelector('.inc-count')!.textContent).toContain('Incidencias en esta página: 1');
+    service.obtenerIncidencias.and.returnValue(of({ ...historial, items: [], offset: 50, hay_mas: false }));
+    component.cargarIncidencias(50); fixture.detectChanges();
+    const anterior = root.querySelector<HTMLIonButtonElement>('[aria-label="Paginación de incidencias"] ion-button')!;
+    expect(anterior.disabled).toBeFalse();
+    anterior.click();
+    expect(service.obtenerIncidencias).toHaveBeenCalledWith('15', 50, 0);
+    component.seleccionarVista('antecedentes');
+    service.obtenerHistorial.and.returnValue(of({ id_practica: 15, items: [], limit: 50, offset: 50, hay_mas: false }));
+    component.cargarHistorial(50); fixture.detectChanges();
+    const volver = root.querySelector<HTMLIonButtonElement>('[aria-label="Paginación de antecedentes"] ion-button')!;
+    expect(volver.disabled).toBeFalse();
+    volver.click();
+    expect(service.obtenerHistorial).toHaveBeenCalledWith('15', 50, 0);
+    component.seleccionarVista('seguimientos'); fixture.detectChanges();
+    expect(root.querySelector('[aria-label="Paginación de antecedentes"]')).toBeNull();
+    expect(root.querySelector('[aria-label="Paginación de seguimientos"]')).toBeNull();
+  });
+
+  for (const ancho of [320, 768, 1280]) {
+    for (const cantidad of [1, 50]) {
+      it(`renders ${cantidad} synthetic incidences at ${ancho}px without horizontal overflow`, async () => {
+        service.obtenerIncidencias.and.returnValue(of({ ...historial, hay_mas: cantidad === 50,
+          items: Array.from({ length: cantidad }, (_, i) => ({ ...historial.items[0], id_incidencia: i + 1,
+            tipo: i % 2 ? 'PROBLEMA_CENTRO' : 'SALUD',
+            descripcion: i % 2 ? 'Descripción extensa ' + 'TextoSinEspacios'.repeat(50) : 'Descripción breve'
+          })) }));
+        abrir(); seleccionarPrimera();
+        await fixture.whenStable();
+        const root = fixture.nativeElement as HTMLElement;
+        let frame: HTMLIFrameElement | undefined;
+        try {
+          frame = await renderizarEnViewport(root, ancho);
+          const win = frame.contentWindow!;
+          const lista = root.querySelector<HTMLElement>('.inc-list')!;
+          const contexto = root.querySelector<HTMLElement>('.inc-context')!;
+          const filas = Array.from(root.querySelectorAll<HTMLElement>('.inc-row'));
+          expect(filas.length).toBe(cantidad);
+          expect(root.querySelectorAll('app-incidencia-estado').length).toBe(1);
+          expect(service.obtenerHistorialIncidencia).toHaveBeenCalledTimes(1);
+          expect(service.obtenerIncidencias).toHaveBeenCalledTimes(1);
+          if (ancho >= 1100) expect(contexto.getBoundingClientRect().left).toBeGreaterThan(lista.getBoundingClientRect().right);
+          else expect(contexto.getBoundingClientRect().top).toBeGreaterThan(lista.getBoundingClientRect().bottom);
+          for (const el of [lista, contexto, ...filas]) {
+            expect(el.getBoundingClientRect().right).withContext(el.className).toBeLessThanOrEqual(ancho + 1);
+            expect(el.scrollWidth).withContext(el.className).toBeLessThanOrEqual(el.clientWidth + 1);
+          }
+          const gestionar = filas[0].querySelector<HTMLIonButtonElement>('ion-button')!;
+          expect(gestionar.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+          const accesible = gestionar.shadowRoot?.querySelector('button') ?? gestionar;
+          expect(accesible.getAttribute('aria-label')).toContain(gestionar.textContent!.trim());
+          expect(accesible.getAttribute('aria-pressed')).toBe('true');
+          lista.focus();
+          expect(frame.contentDocument!.activeElement).toBe(lista);
+          expect(parseFloat(win.getComputedStyle(lista).outlineWidth)).toBeGreaterThanOrEqual(2);
+          const resumen = filas[0].querySelector<HTMLElement>('summary')!;
+          resumen.focus();
+          expect(frame.contentDocument!.activeElement).toBe(resumen);
+          expect(parseFloat(win.getComputedStyle(resumen).outlineWidth)).toBeGreaterThanOrEqual(2);
+          expect(resumen.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+          const alturaFila = Math.round(filas[0].getBoundingClientRect().height);
+          const ultimo = filas[filas.length - 1].querySelector<HTMLDetailsElement>('details')!;
+          ultimo.open = true;
+          expect(ultimo.querySelector('.inc-preview')!.textContent).toBe(component.registrosIncidencia[cantidad - 1].descripcion);
+          expect(ultimo.scrollWidth).toBeLessThanOrEqual(ultimo.clientWidth + 1);
+          const formulario = contexto.querySelector('form')!;
+          const eventos = contexto.querySelector('.incident-history')!;
+          expect(formulario.getBoundingClientRect().bottom).toBeLessThanOrEqual(eventos.getBoundingClientRect().top);
+          for (const el of contexto.querySelectorAll<HTMLElement>('select, textarea, summary, ion-button')) {
+            if (el.checkVisibility()) expect(el.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+          }
+          frame.contentDocument!.documentElement.style.fontSize = '200%';
+          expect(lista.scrollWidth).toBeLessThanOrEqual(lista.clientWidth + 1);
+          expect(contexto.scrollWidth).toBeLessThanOrEqual(contexto.clientWidth + 1);
+          expect(service.cambiarEstadoIncidencia).not.toHaveBeenCalled();
+          console.log('DETALLE_COMPACTO ' + JSON.stringify({ ancho, cantidad, alturaFila, consultasHistorial: 1 }));
+        } finally {
+          fixture.destroy();
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+          frame?.remove();
+        }
+      });
+    }
   }
 
   it('HU016 refreshes the actual GET after 200 even on a finalized practice', () => {

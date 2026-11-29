@@ -30,6 +30,22 @@ acceso administrativo a evaluaciones/informes académicos que el servidor no aut
 
 ## Tecnologías y reglas generales
 
+### Presentación del espacio GESTOR
+
+El contenido del shell GESTOR recibe la clase `gestor-ui`; administración y los
+espacios de estudiante/docente no la reciben. Los patrones SCSS de
+`features/gestor/styles/_gestor-ui.scss` reutilizan los tokens de `styles.scss`.
+El ancho de referencia es 1100 px, con paneles de formulario más estrechos;
+controles de al menos 44 px, foco visible y ayudas con colores semánticos.
+Los overlays de Estados reciben `gestor-ui-modal` únicamente en ese espacio.
+Notificaciones mantiene su variante visual acotada a `.notif-gestor`.
+
+Los estados de práctica del Gestor usan `EstadoBadge`, sin aplicarlo a incidencias,
+informes o evaluaciones. Esta presentación no reorganiza módulos ni modifica
+rutas, consultas, permisos, transiciones o estados de carga/error y reintento.
+Los formularios mantienen las advertencias operativas y prescinden de los textos
+técnicos de demostración en el espacio GESTOR.
+
 - Angular 20.
 - Ionic 9.
 - TypeScript con modo estricto.
@@ -82,16 +98,96 @@ Las rutas están declaradas en `app.routes.ts`.
 
 ### Cierre funcional del espacio GESTOR
 
-La navegación conserva Inicio, Prácticas, Acompañamiento y Comunicaciones.
-El acceso lateral Prácticas lleva a `/practicas` y conserva el contador de solicitudes;
-las pestañas permiten alternar con `/revisiones` sin duplicar ambos accesos laterales.
-En Acompañamiento el acceso lateral lleva a `/seguimientos`; sus pestañas permiten
-alternar con `/incidencias`. Estados y todas sus operaciones permanecen accesibles.
+El menú del GESTOR ofrece Inicio (`/home`), Solicitudes (`/revisiones`),
+Prácticas (`/practicas`), Incidencias (`/incidencias`) y Avisos
+(`/envio-notificaciones`). El contador existente de solicitudes acompaña a Solicitudes;
+no se añaden badges calculados a partir de páginas parciales. Notificaciones, Cuenta
+y Cambio de espacio conservan sus accesos en la cabecera.
+Prácticas tiene subnavegación visible en sus tres páginas: Listado (`/practicas`),
+Estados y ciclo de vida (`/gestion-estados`) y Seguimientos (`/seguimientos`).
+Solicitudes e Incidencias tienen acceso directo y no repiten estas alternancias.
+Las rutas, guards y consultas permanecen independientes. Estados conserva búsqueda
+amplia, filtros, vencidas, actualización, inicio, cierre e historiales.
 En el espacio GESTOR, las altas de seguimiento e incidencia utilizan exclusivamente
 `/practicas/:id/seguimiento/nuevo` y `/practicas/:id/incidencias/nueva`.
 Los enlaces de gestión de incidencias solo se ofrecen para prácticas presentes en
 el listado autorizado ya consultado; no cambian los permisos del servidor.
 El ADMINISTRADOR fuera del espacio GESTOR conserva sus formularios en línea.
+
+El retorno contextual del GESTOR usa exclusivamente los orígenes enumerados
+`practicas`, `gestion-estados`, `seguimientos`, `incidencias` y `notificaciones`, con destinos fijos.
+`core/navigation/retorno-practicas.ts` valida los filtros propios del origen:
+RUT/estado/offset del listado, q/estado de Estados, pendientes (0/1) de Incidencias
+y filtro_notificaciones (catálogo cerrado) de Notificaciones.
+Se descartan destinos arbitrarios y parámetros ajenos; un contexto inválido vuelve
+al listado de prácticas. La búsqueda de Estados se conserva en URL sin repetir su
+consulta. Detalle y formularios trasladan el origen validado, la pestaña y los offsets
+de los historiales (múltiplos de 50). Cancelar restaura ese contexto; tras registrar
+una incidencia se abre su primera página, como antes. No se almacena contexto global.
+El listado del GESTOR ofrece Registrar seguimiento y Registrar incidencia solo en
+prácticas EN_CURSO con identificador válido; abre los formularios existentes, sin
+escrituras desde el listado. Los valores escritos sin aplicar filtros no se propagan.
+Estos cambios no afectan la navegación de ADMINISTRADOR, ESTUDIANTE o DOCENTE.
+
+La etapa 5 separa los errores de consulta de Estados de los errores de actualización/inicio
+(en el modal) y cierre (por práctica). Una escritura rechazada conserva resultados y filtros;
+no se reenvía automáticamente. Estados, Seguimientos y la carga inicial de formularios
+ofrecen reintentos de lectura. Los errores de lectura de notificaciones se anuncian sin
+cambiar su contador ni su estado; las operaciones pendientes bloquean duplicados.
+Avisos exige destinatario explícito y una revisión de nombre, título y mensaje antes de
+confirmar el envío individual. Broadcast conserva su confirmación y los recordatorios
+mantienen sus lotes. Al terminar un envío individual se limpia la selección.
+
+Las migas del formulario restauran el origen permitido. Notificaciones conserva su filtro
+al volver desde solicitud, práctica o formulario. El detalle sincroniza pestaña y páginas
+con la URL y sus pestañas relacionan el panel con ARIA; admiten flechas, Home y End.
+Docente utiliza una etiqueta nativa asociada al selector y el etiquetado propio de IonInput.
+Desde Incidencias se transporta el identificador seleccionado: solo se abre su gestión si
+pertenece a la práctica y está en la página autorizada ya consultada. Si no está disponible,
+se informa y se mantiene la paginación manual. No se recorren páginas adicionales ni se
+añaden consultas de localización, endpoints o permisos; esta limitación de H5 se conserva.
+
+### Presentación compacta del GESTOR (C1–C7)
+
+Prácticas, Estados, Seguimientos e Incidencias ofrecen tablas semánticas y listas
+reorganizadas a 700 px o menos. Solicitudes conserva su tabla/lista existente.
+El patrón optativo `_gestor-compacto.scss` se incluye solo bajo `.gestor-ui`;
+no cambia el menú, los permisos ni los contratos. Los controles mantienen 44 px,
+foco visible y reflujo con texto al 200%. Información secundaria se consulta con
+expansiones nativas; las operaciones importantes siguen visibles y condicionadas.
+
+Prácticas conserva paginación remota de 50 con RUT/estado, sin búsqueda local
+que aparente abarcar otras páginas. Solicitudes mantiene sus páginas locales de 10.
+Estados, Seguimientos e Incidencias paginan localmente de 25 en 25 después de filtrar
+su colección recibida; esto limita el DOM, pero no reduce su descarga inicial.
+`pagina` y `q` se conservan en los retornos enumerados de esos tres orígenes.
+Buscar sustituye la entrada de historial; cambiar de página permite Atrás/Adelante.
+Los conteos se identifican como resultados de consulta o registros de página.
+Estados presenta vencidas primero, una sola vez, con todas sus operaciones.
+
+El detalle del GESTOR coloca resumen esencial y ciclo de vida antes de gestión
+académica e historiales; no se suprimen componentes ni sus condiciones de carga.
+Avisos agrupa destinatarios en escritorio y reemplaza visualmente el editor por su
+confirmación, conservando borrador, foco, broadcast y recordatorios.
+
+La evidencia sintética de antes/después está en
+`PracticaLink/frontend/docs/validacion-densidad-gestor.json` (rutas desde la raíz).
+Se midieron 10/100/500 registros a 320/768/1280 px, con un área de contenido de
+800 px de alto, sin cabecera/sidebar. Se comprueban además controles, foco y
+texto al 200%; no equivale a zoom completo del navegador, prueba con usuarios
+ni integración con backend. A 1280 px y 100 casos de origen:
+
+| Vista | Altura media antes → después | Filas completas visibles antes → después | Desplazamiento al registro 10 antes → después |
+| --- | --- | --- | --- |
+| Prácticas | 463 → 96 px | 0 → 4 | 4538 → 561 px |
+| Estados | 382 → 91 px | 1 → 5 | 3402 → 412 px |
+| Seguimientos | 225 → 72 px | 2 → 6 | 1772 → 266 px |
+| Incidencias | 270 → 92 px | 1 → 3 | 2521 → 621 px |
+| Solicitudes | 115 → 82 px | 3 → 5 | 707 → 345 px |
+
+A 320 px el desplazamiento al registro 10 baja, pero varias vistas aún no muestran
+una fila completa en el área inicial: conservan campos y controles táctiles. Las
+colecciones muy grandes siguen sujetas a los límites de consulta actuales.
 
 Inicio conserva sus indicadores y muestra hasta cinco solicitudes e incidencias.
 El conteo de incidencias incluye ABIERTA, EN_REVISION, PENDIENTE y EN_ATENCION,

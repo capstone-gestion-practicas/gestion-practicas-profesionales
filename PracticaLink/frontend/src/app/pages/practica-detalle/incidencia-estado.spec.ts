@@ -1,4 +1,5 @@
-import { NavController } from '@ionic/angular';
+import { NavController, provideIonicAngular } from '@ionic/angular';
+import { renderizarEnViewport } from '../../shared/testing/renderizar-viewport';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
@@ -34,7 +35,7 @@ describe('HU016 gestión e historial', () => {
     service = jasmine.createSpyObj('PracticaService', ['obtenerHistorialIncidencia', 'cambiarEstadoIncidencia']);
     service.obtenerHistorialIncidencia.and.returnValue(of(page));
     service.cambiarEstadoIncidencia.and.returnValue(new Subject<HttpResponse<IncidenciaEstadoResponse>>());
-    await TestBed.configureTestingModule({ imports: [IncidenciaEstado], providers: [
+    await TestBed.configureTestingModule({ imports: [IncidenciaEstado], providers: [provideIonicAngular(),
       { provide: PracticaService, useValue: service },
       { provide: Router, useValue: jasmine.createSpyObj('Router', ['navigate']) },
       { provide: NavController, useValue: jasmine.createSpyObj('NavController', ['navigateRoot']) }
@@ -54,6 +55,65 @@ describe('HU016 gestión e historial', () => {
     if (previousToken === null) sessionStorage.removeItem('access_token');
     else sessionStorage.setItem('access_token', previousToken);
   });
+
+  it('places the permitted update before history and hides single-page navigation', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    const actualizacion = root.querySelector('.incident-update')!;
+    const historial = root.querySelector('.incident-history')!;
+    expect(actualizacion.compareDocumentPosition(historial) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(root.querySelector('nav')).toBeNull();
+    expect(root.querySelector<HTMLTextAreaElement>('textarea')!.rows).toBe(2);
+    const anterior = root.querySelector<HTMLDetailsElement>('.incident-information')!;
+    anterior.open = true; fixture.detectChanges();
+    expect(service.obtenerHistorialIncidencia).toHaveBeenCalledTimes(1);
+    expect(service.cambiarEstadoIncidencia).not.toHaveBeenCalled();
+  });
+
+  it('retains previous history navigation on an empty later page and does not repeat writes', () => {
+    service.obtenerHistorialIncidencia.and.returnValue(of({ ...page, offset: 50, items: [] }));
+    component.cargar(50); fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('No hay eventos en esta página');
+    const anterior = root.querySelector<HTMLIonButtonElement>('nav ion-button')!;
+    expect(anterior.disabled).toBeFalse();
+    anterior.click();
+    expect(service.obtenerHistorialIncidencia).toHaveBeenCalledWith('15', '42', 50, 0);
+    expect(service.cambiarEstadoIncidencia).not.toHaveBeenCalled();
+  });
+
+  for (const ancho of [320, 768, 1280]) {
+    it(`keeps 50 historical events readable and keyboard reachable at ${ancho}px`, async () => {
+      service.obtenerHistorialIncidencia.and.returnValue(of({ ...page, hay_mas: true,
+        items: Array.from({ length: 50 }, (_, i) => ({ ...page.items[0], id_historial: i + 1,
+          estado_nuevo: 'ABIERTA', comentario: 'Comentario completo ' + 'PalabraExtensa'.repeat(60) }))
+      }));
+      fixture.componentRef.setInput('incidencia', { ...item, estado: 'ABIERTA', sin_tipo_registrado: true });
+      fixture.detectChanges(); await fixture.whenStable();
+      const root = fixture.nativeElement as HTMLElement;
+      root.classList.add('compact-detail');
+      let frame: HTMLIFrameElement | undefined;
+      try {
+        frame = await renderizarEnViewport(root, ancho);
+        const eventos = root.querySelector<HTMLOListElement>('ol')!;
+        expect(eventos.querySelectorAll('li').length).toBe(50);
+        expect(eventos.scrollHeight).toBeGreaterThan(eventos.clientHeight);
+        expect(eventos.scrollWidth).toBeLessThanOrEqual(eventos.clientWidth + 1);
+        eventos.focus();
+        expect(frame.contentDocument!.activeElement).toBe(eventos);
+        expect(parseFloat(frame.contentWindow!.getComputedStyle(eventos).outlineWidth)).toBeGreaterThanOrEqual(2);
+        expect(root.querySelector('form')).toBeNull();
+        expect(root.textContent).toContain('Esta incidencia se mantiene en solo lectura');
+        const botones = root.querySelectorAll<HTMLIonButtonElement>('nav ion-button');
+        expect(botones[0].disabled).toBeTrue(); expect(botones[1].disabled).toBeFalse();
+        for (const boton of botones) expect(boton.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+        expect(service.cambiarEstadoIncidencia).not.toHaveBeenCalled();
+      } finally {
+        fixture.destroy();
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        frame?.remove();
+      }
+    });
+  }
 
   it('offers direct resolution and attention with real initial trace', () => {
     expect(component.transiciones).toEqual(['EN_ATENCION', 'RESUELTA']);

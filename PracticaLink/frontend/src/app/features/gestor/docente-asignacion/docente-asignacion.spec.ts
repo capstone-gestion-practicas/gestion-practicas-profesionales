@@ -23,6 +23,16 @@ describe('Asignación docente por GESTOR', () => {
   });
   afterEach(() => fixture.destroy());
 
+  it('asocia explícitamente Docente y Motivo con sus controles', () => {
+    fixture.detectChanges();
+    const select = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
+    expect(select.labels?.[0].textContent).toBe('Docente');
+    expect(select.getAttribute('aria-describedby')).toBe('asignacion-ayuda');
+    const motivo = fixture.nativeElement.querySelector('ion-input') as HTMLElement;
+    expect(motivo.getAttribute('label')).toBe('Motivo de reemplazo o retiro');
+    expect(motivo.getAttribute('labelPlacement')).toBe('stacked');
+  });
+
   it('mantiene carga hasta recibir la asignación y muestra al docente actual', () => {
     const respuesta = new Subject<AsignacionDocenteDetalle>();
     api.consultarAsignacion.and.returnValue(respuesta);

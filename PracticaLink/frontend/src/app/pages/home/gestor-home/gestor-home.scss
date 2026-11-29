@@ -1,3 +1,5 @@
+@use '../../../features/gestor/styles/gestor-ui' as ui;
+
 :host {
   display: block;
   min-height: 100%;
@@ -383,4 +385,15 @@ input:focus-visible {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     align-items: start;
   }
+}
+
+:host-context(.gestor-ui) {
+  .gh-main { @include ui.page; }
+  .gh-cabecera { @include ui.heading; margin-bottom: 0; }
+  .gh-eyebrow { font-size: var(--font-size-meta); text-transform: none; letter-spacing: normal; }
+  .gh-primario, .gh-secundario, .gh-enlace { min-height: 44px; }
+  .gh-seccion__cabecera { flex-wrap: wrap; }
+  .gh-fila { min-width: 0; }
+  .gh-prioridad:not(.gh-prioridad--alta) { color: var(--color-text); }
+  .gh-secundario:hover:not(:disabled), .gh-enlace:hover:not(:disabled) { background: var(--color-surface-muted); }
 }

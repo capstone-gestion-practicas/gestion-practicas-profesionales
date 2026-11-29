@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, Inject, OnInit, Optional } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { filtroRetornoNotificaciones } from '../../../../core/navigation/retorno-practicas';
 import { Capacitor } from '@capacitor/core';
 import {
   IonBadge,
@@ -81,7 +82,8 @@ export class Notificaciones implements OnInit {
     readonly servicio: NotificacionService,
     private readonly authStore: AuthStore,
     private readonly router: Router,
-    @Optional() @Inject(ESPACIO_PAGINA) private readonly espacio: EspacioPagina | null = null
+    @Optional() @Inject(ESPACIO_PAGINA) private readonly espacio: EspacioPagina | null = null,
+    @Optional() private readonly route: ActivatedRoute | null = null
   ) {
     addIcons({
       checkmarkOutline, notificationsOutline, documentTextOutline, chatbubbleEllipsesOutline,
@@ -171,6 +173,14 @@ export class Notificaciones implements OnInit {
 
   elegirFiltro(filtro: FiltroGestor): void {
     this.filtro = filtro;
+    if (this.presentacionGestor && this.route) {
+      void this.router.navigate([], { relativeTo: this.route,
+        queryParams: { filtro_notificaciones: filtro }, replaceUrl: true });
+    }
+  }
+
+  get contextoDestino(): { origen: string; filtro_notificaciones: FiltroGestor } | null {
+    return this.presentacionGestor ? { origen: 'notificaciones', filtro_notificaciones: this.filtro } : null;
   }
 
   /**
@@ -228,6 +238,9 @@ export class Notificaciones implements OnInit {
   }
 
   ngOnInit(): void {
+    if (this.presentacionGestor) {
+      this.filtro = filtroRetornoNotificaciones(this.route?.snapshot.queryParamMap.get('filtro_notificaciones') ?? null);
+    }
     this.cargar();
   }
 
@@ -275,7 +288,7 @@ export class Notificaciones implements OnInit {
 
   marcarTodas(): void {
     if (this.presentacionAdministrador && (this.cargando || !!this.error || this.lecturasAdminEnCurso.size > 0)) return;
-    if (this.actualizando || this.servicio.noLeidas() === 0) return;
+    if (this.actualizando || this.cargando || this.error || this.lecturasEnCurso.size > 0 || this.servicio.noLeidas() === 0) return;
     this.errorLectura = '';
     this.actualizando = true;
     this.servicio.marcarTodasLeidas().subscribe({
@@ -289,20 +302,28 @@ export class Notificaciones implements OnInit {
       },
       error: () => {
         this.actualizando = false;
-        if (this.presentacionAdministrador) this.errorLectura = 'No fue posible marcar las notificaciones como leídas. Intenta nuevamente.';
+        this.errorLectura = 'No fue posible marcar las notificaciones como leídas. Intenta nuevamente.';
       }
     });
   }
 
   /** Marca una notificación como leída sin cambiar de pantalla (botón ✓ y acciones). */
+  readonly lecturasEnCurso = new Set<number>();
+
   marcarComoLeida(notificacion: Notificacion): void {
-    if (notificacion.fecha_leida) return;
+    if (notificacion.fecha_leida || this.actualizando || this.lecturasEnCurso.has(notificacion.id_notificacion)) return;
+    this.errorLectura = '';
+    this.lecturasEnCurso.add(notificacion.id_notificacion);
     this.servicio.marcarLeida(notificacion.id_notificacion).subscribe({
       next: () => {
+        this.lecturasEnCurso.delete(notificacion.id_notificacion);
         notificacion.fecha_leida = new Date().toISOString();
         this.servicio.noLeidas.update(actual => Math.max(0, actual - 1));
       },
-      error: () => { /* La notificación sigue sin leer; el usuario puede reintentar. */ }
+      error: () => {
+        this.lecturasEnCurso.delete(notificacion.id_notificacion);
+        this.errorLectura = 'No fue posible marcar la notificación como leída. Intenta nuevamente.';
+      }
     });
   }
 

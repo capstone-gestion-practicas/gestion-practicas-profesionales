@@ -1,3 +1,5 @@
+@use '../../features/gestor/styles/gestor-ui' as ui;
+
 .incidents-content { --background: var(--cream); }
 .incidents-wrapper { max-width: 1100px; margin: 0 auto; padding: 24px; --ion-grid-padding: 0; --ion-grid-column-padding: 0; }
 .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 18px; }
@@ -36,3 +38,45 @@
 .center-state { display: flex; min-height: 90px; align-items: center; justify-content: center; gap: 12px; color: var(--ink-muted); }
 .center-state p { margin: 0; }
 @media (max-width: 720px) { .incidents-wrapper { padding: 16px; } .page-heading { align-items: flex-start; } .page-heading h1 { font-size: 1.55rem; } .form-grid { grid-template-columns: 1fr; } .state-actions { align-items: stretch; flex-direction: column; } .state-actions ion-select { width: 100%; } .pending-summary { align-items: flex-start; flex-direction: column; } }
+
+:host-context(.gestor-ui) {
+  .incidents-wrapper { @include ui.page; }
+  .page-heading { @include ui.heading; }
+
+  @include ui.list-details;
+
+  .pending-summary { @include ui.surface; }
+  .pending-summary p { @include ui.help; }
+  .pending-number { background: var(--color-surface-muted); color: var(--color-text); flex-shrink: 0; }
+  .priority-tag { font-size: var(--font-size-meta); }
+  .priority-high { color: var(--color-danger-on); background: var(--color-danger-soft); }
+  .error-message { color: var(--color-danger-on); background: var(--color-danger-soft); }
+  .form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+}
+
+:host-context(.gestor-ui) {
+  .incidents-wrapper { padding: var(--space-3) var(--space-4); }
+  .page-heading { margin-bottom: var(--space-2); }
+  .compact-filters ion-select { flex: 1 1 240px; min-width: 0; }
+  .pending-summary { margin-block: var(--space-2); padding: var(--space-2); }
+  .pending-number { font-size: var(--font-size-section-title); }
+  .compact-table .incident-card { box-shadow: none; border-radius: 0; }
+}
+
+:host-context(.gestor-ui) {
+  .section-heading, .pending-summary, .pending-summary > div { flex-wrap: wrap; min-width: 0; }
+  .section-heading > * { min-width: 0; overflow-wrap: anywhere; }
+}
+
+:host-context(.gestor-ui) {
+  .resumen-conteos { @include ui.help; margin-block: var(--space-2); }
+  .compact-table {
+    .incident-pending { border-left-color: var(--color-warning-on); }
+    .incident-attention { border-left: 4px solid var(--color-info-on); }
+    .incident-state { display: block; width: fit-content; padding: 2px 6px; border-radius: var(--radius-sm); }
+    .incident-pending .incident-state { color: var(--color-warning-on); background: var(--color-warning-soft); }
+    .incident-attention .incident-state { color: var(--color-info-on); background: var(--color-info-soft); }
+    .priority-tag { display: inline-block; margin-top: 4px; white-space: normal; border: 1px solid transparent; }
+    .priority-high { border-color: currentColor; }
+  }
+}

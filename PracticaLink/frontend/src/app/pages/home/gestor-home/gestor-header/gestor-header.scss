@@ -59,29 +59,6 @@ button:focus-visible {
   list-style: none;
 }
 
-/* Agrupaciones del sidebar: reutilizan los tokens de la etiqueta del sidebar. */
-.gh-nav__grupo {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.gh-nav__grupo + .gh-nav__grupo {
-  margin-top: var(--space-2);
-}
-
-.gh-nav__titulo {
-  padding: 0 var(--space-3);
-  color: var(--color-sidebar-text);
-  font-size: var(--font-size-meta);
-  letter-spacing: .04em;
-  text-transform: uppercase;
-}
-
-.gh-nav__grupo--activo > .gh-nav__titulo {
-  color: var(--color-sidebar-on);
-  font-weight: 700;
-}
-
 .gh-nav__item {
   position: relative;
   display: flex;
@@ -117,6 +94,8 @@ button:focus-visible {
   font-weight: 700;
   box-shadow: inset 3px 0 0 var(--color-sidebar-on);
 }
+
+.gh-nav__item[data-destino='solicitudes'] .gh-nav__enlace { padding-right: var(--space-6); }
 
 .gh-nav__contador {
   position: absolute;

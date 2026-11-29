@@ -1,3 +1,5 @@
+@use '../../features/gestor/styles/gestor-ui' as ui;
+
 .practicas-wrapper { max-width: 1000px; margin: auto; padding: 24px 16px; }
 header, .controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .module-label { color: var(--ion-color-primary); font-weight: 600; }
@@ -19,3 +21,74 @@ dt { font-weight: 600; } dd { margin: 4px 0 0; overflow-wrap: anywhere; }
 .badge-gestion { color: inherit; border: 1px solid var(--ion-color-medium); }
 .resumen-no-disponible, .resumen-cargando { color: var(--ion-color-medium); font-size: 0.9rem; }
 @media (max-width: 600px) { dl { grid-template-columns: 1fr; } .controls { justify-content: center; } }
+
+:host-context(.gestor-ui) {
+  .acciones-registro { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .practicas-wrapper { @include ui.page; }
+  header { @include ui.heading; }
+
+  @include ui.list-details;
+
+  form { @include ui.surface; padding: var(--space-4); }
+  input, select { border-color: var(--color-border); background: var(--color-surface-form); }
+  #rut-ayuda, .resumen-no-disponible, .resumen-cargando { @include ui.help; }
+  .badge-pendiente { background: var(--color-danger-soft); color: var(--color-danger-on); }
+  .badge-pendiente.sin-pendientes { color: var(--color-text-muted); background: transparent; }
+  dt { @include ui.help; }
+}
+
+:host-context(.gestor-ui) {
+  .practicas-wrapper { padding: var(--space-3) var(--space-4); }
+  header { margin-bottom: var(--space-2); }
+  form.compact-filters { margin-block: var(--space-3); padding: var(--space-2); }
+  .compact-field { flex: 1 1 180px; min-width: 0; }
+  .compact-field label { margin-bottom: 4px; }
+  .compact-field input, .compact-field select { margin: 0; max-width: none; padding: 8px; }
+  #rut-ayuda { margin: 2px 0 0; }
+}
+
+:host-context(.gestor-ui) {
+  @media (max-width: 600px) {
+    .compact-filters .compact-field { flex: 1 1 calc(50% - 8px); }
+    .compact-filters .controls { flex-basis: 100%; }
+  }
+}
+
+// Ajustes exclusivos del listado del Gestor; no cambian el patrón compartido.
+.gestor-listado {
+  form.compact-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: 8px 12px; }
+  .compact-field { min-width: 0; }
+  .compact-field label { display: block; }
+  .compact-field :is(input, select) { box-sizing: border-box; min-height: 44px; }
+  .controls { justify-content: start; gap: 8px; }
+  .controls ion-button { margin: 0; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
+  .filter-help { grid-column: 1 / -1; }
+  .listado-table .compact-identity { width: 22%; }
+  .col-centro { width: 16%; }
+  .col-estado, .col-periodo { width: 12%; }
+  .col-incidencias { width: 15%; }
+  .listado-table .compact-operations { width: 23%; }
+  .listado-table :is(th, td) { padding: 8px; }
+  .listado-actions { gap: 4px; }
+  .listado-table .listado-actions ion-button { flex: 0 1 auto; width: auto; margin: 0; }
+  .registro-no-disponible { color: var(--color-text-muted); }
+  .inc-summary { display: grid; gap: 4px; justify-items: start; }
+  .inc-summary .badge { font: inherit; font-weight: 600; padding: 2px 6px; border-radius: var(--radius-sm); }
+  .badge-gestion { color: var(--color-neutral-on); background: var(--color-neutral-soft); border-color: var(--color-border); }
+  .listado-pagination { justify-content: end; margin-top: 12px; }
+  @media (max-width: 700px) {
+    form.compact-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    form .controls { grid-column: 1 / -1; }
+  }
+  @media (max-width: 700px) {
+    .listado-table .compact-identity, .listado-table .compact-operations { width: auto; }
+    .listado-table td { padding: 4px; }
+  }
+  @media (max-width: 480px) {
+    form.compact-filters { grid-template-columns: minmax(0, 1fr); }
+    .listado-pagination { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .listado-pagination span { grid-column: 1 / -1; grid-row: 1; text-align: center; }
+    .listado-pagination ion-button { grid-row: 2; justify-self: start; }
+    .listado-pagination ion-button:last-child { justify-self: end; }
+  }
+}

@@ -39,9 +39,9 @@ describe('Listado → detalle real → listado: retorno seguro', () => {
     harness.fixture.detectChanges();
   }
 
-  function volver(): void {
+  function volver(etiqueta = '← Volver a prácticas'): void {
     const boton = Array.from(harness.routeNativeElement!.querySelectorAll('ion-button') as NodeListOf<HTMLElement>)
-      .find(elemento => elemento.textContent?.trim() === '← Volver a prácticas');
+      .find(elemento => elemento.textContent?.trim() === etiqueta);
     expect(boton).toBeDefined();
     boton!.click();
   }
@@ -78,9 +78,11 @@ describe('Listado → detalle real → listado: retorno seguro', () => {
       harness.fixture.detectChanges();
       // El texto escrito sin buscar no debe viajar como origen aplicado.
       component.rutBusqueda = '10000013-K';
-      const boton = harness.routeNativeElement!.querySelector('ion-button[expand="block"]')!;
-      expect(boton.textContent?.trim()).toBe('Ver detalle de práctica');
-      expect(boton.getAttribute('aria-label')).toBe('Ver detalle de práctica 15');
+      const boton = harness.routeNativeElement!.querySelector('[aria-label$="Ver detalle de práctica 15"]')!;
+      expect(boton.textContent?.trim()).toBe(roles.includes('ADMINISTRADOR') ? 'Ver detalle de práctica' : 'Estudiante sintético');
+      expect(boton.getAttribute('aria-label')).toBe(roles.includes('ADMINISTRADOR')
+        ? 'Ver detalle de práctica 15' : 'Estudiante sintético · Ver detalle de práctica 15');
+      expect(boton.getAttribute('aria-label')).toContain(boton.textContent!.trim());
       (boton as HTMLElement).click();
       await esperar();
       expect(router.url).toContain('/practicas/15?origen=practicas');
@@ -100,8 +102,18 @@ describe('Listado → detalle real → listado: retorno seguro', () => {
     expect(router.url).toBe('/practicas');
   });
 
-  it('desde Estados regresa al listado seguro, no hereda filtros ajenos', async () => {
+  it('GESTOR regresa a Estados conservando su filtro', async () => {
     await harness.navigateByUrl('/gestion-estados?estado=APROBADA');
+    await harness.navigateByUrl('/practicas/15?origen=gestion-estados&estado=APROBADA', PracticaDetalle);
+    harness.fixture.detectChanges();
+    volver('← Volver a estados');
+    await esperar();
+    expect(router.url).toBe('/gestion-estados?estado=APROBADA');
+  });
+
+  it('ADMINISTRADOR conserva el regreso previo al listado de prácticas', async () => {
+    const auth = TestBed.inject(AuthStore);
+    auth.setContexto({ ...auth.contexto()!, roles: ['ADMINISTRADOR'] });
     await harness.navigateByUrl('/practicas/15?origen=gestion-estados&estado=APROBADA', PracticaDetalle);
     harness.fixture.detectChanges();
     volver();

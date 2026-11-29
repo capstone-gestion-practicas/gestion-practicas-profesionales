@@ -4,13 +4,13 @@
     <p>Envía un recordatorio a cada estudiante seleccionado. Se permite un recordatorio por estudiante al día.</p>
   </div></div>
   @if (error()) {
-    <p role="alert">{{ error() }}</p><button type="button" (click)="cargar()" [disabled]="cargando() || enviando()">Reintentar consulta</button>
+    <p role="alert">{{ error() }}</p><button type="button" class="gestor-secundario" (click)="cargar()" [disabled]="cargando() || enviando()">Reintentar consulta</button>
   } @else if (cargando()) { <p role="status">Cargando estudiantes…</p> }
   @else if (!estudiantes().length) { <p>Todos los estudiantes tienen una práctica registrada.</p> }
   @else {
     <div class="gh-acciones">
       <label class="gh-todos"><input type="checkbox" [checked]="todosSeleccionados()"
-        [disabled]="!seleccionables().length || enviando() || confirmacionPendiente() !== null" (change)="seleccionarTodos($event)" />Seleccionar todos</label>
+        [disabled]="!seleccionables().length || enviando() || confirmacionPendiente() !== null" (change)="seleccionarTodos($event)" />Seleccionar los {{ seleccionables().length }} disponibles de esta consulta</label>
       <button type="button" class="gh-primario" [disabled]="!enviables().length || enviando() || confirmacionPendiente() !== null" (click)="solicitar()">
         {{ enviables().length ? 'Enviar recordatorio a ' + plural(enviables().length, 'estudiante', 'estudiantes') : 'Enviar recordatorios' }}
       </button>
@@ -27,6 +27,14 @@
     }
     @if (enviando()) { <p role="status">Enviando recordatorios…</p> }
     @if (resumenLote()) { <p role="status">{{ resumenLote() }}</p> }
+    <section class="reminder-selection" aria-labelledby="recordatorios-seleccion-titulo">
+      <h3 id="recordatorios-seleccion-titulo">Seleccionados disponibles para enviar: {{ enviables().length }}</h3>
+      @if (estudiantesSeleccionados().length) {
+        <ul aria-label="Estudiantes seleccionados" tabindex="0">
+          @for (e of estudiantesSeleccionados(); track e.id_usuario) { <li>{{ e.nombre }} {{ e.apellido }}</li> }
+        </ul>
+      } @else { <p>No hay estudiantes seleccionados.</p> }
+    </section>
     <ul class="gh-lista">
       @for (e of estudiantes(); track e.id_usuario) {
         <li class="gh-estudiante">

@@ -1,4 +1,5 @@
 import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
@@ -7,16 +8,18 @@ import { Subscription } from 'rxjs';
 import { EstadoIncidencia, IncidenciaEstadoEvento, IncidenciaHistorialItem } from '../../core/models/incidencia.models';
 import { PracticaService } from '../../core/services/practica.service';
 import { AuthStore } from '../../core/store/auth.store';
+import { muestraEspacioGestor } from '../../core/navigation/espacio-gestor';
 import { SesionService } from '../../core/session/sesion.service';
 import { formatearFechaHoraChile } from '../../core/utils/fechas';
 import { OperacionAcademica } from '../../features/administrador/operacion-academica';
 
 @Component({
   selector: 'app-incidencia-estado', standalone: true,
-  imports: [FormsModule, IonButton, IonSpinner, OperacionAcademica],
+  imports: [NgTemplateOutlet, FormsModule, IonButton, IonSpinner, OperacionAcademica],
   templateUrl: './incidencia-estado.html', styleUrl: './incidencia-estado.scss'
 })
 export class IncidenciaEstado implements OnChanges, OnDestroy {
+  get espacioGestor(): boolean { return muestraEspacioGestor(this.auth.contexto()); }
   @Input({ required: true }) practica = '';
   @Input({ required: true }) incidencia!: IncidenciaHistorialItem;
   @Output() recargar = new EventEmitter<string>();

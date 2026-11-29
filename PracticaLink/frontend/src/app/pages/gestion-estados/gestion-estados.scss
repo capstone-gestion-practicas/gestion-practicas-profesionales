@@ -1,3 +1,5 @@
+@use '../../features/gestor/styles/gestor-ui' as ui;
+
 .states-content { --background: var(--cream); }
 
 .states-wrapper {
@@ -82,4 +84,43 @@ ion-modal { --width: min(520px, calc(100% - 28px)); --height: auto; --max-height
   .page-heading h1 { font-size: 1.55rem; }
   .practice-data { grid-template-columns: 1fr; }
   .practice-actions ion-button { flex: 1 1 150px; }
+}
+
+:host-context(.gestor-ui) {
+  .states-wrapper { @include ui.page; }
+  .page-heading { @include ui.heading; }
+
+  .module-label { @include ui.help; margin-bottom: var(--space-2); font-size: var(--font-size-meta); text-transform: none; letter-spacing: normal; }
+  .heading-subtitle { @include ui.help; }
+
+  .practice-search { --background: var(--color-surface-form); }
+}
+
+:host-context(.gestor-ui) {
+  .states-wrapper { padding: var(--space-3) var(--space-4); }
+  .page-heading { margin-bottom: var(--space-2); }
+}
+
+// Exclusivo de la rama de presentación Gestor de esta vista.
+.lifecycle-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: var(--space-4); align-items: start; }
+.lifecycle-workspace > *, .lifecycle-select > *, .lifecycle-data > * { min-width: 0; }
+.lifecycle-meta { @include ui.help; margin: 0 0 var(--space-2); }
+.lifecycle-list { display: grid; gap: var(--space-2); max-height: 60vh; overflow-y: auto; scroll-padding: var(--space-2); list-style: none; padding: var(--space-2); margin: 0; }
+.lifecycle-select { @include ui.surface; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 8px; width: 100%; min-height: 44px; padding: var(--space-2); font: inherit; font-size: var(--font-size-small); line-height: 1.4; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.lifecycle-select small { display: block; color: var(--color-text-muted); }
+.lifecycle-select[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-surface-form); box-shadow: inset 3px 0 var(--color-primary); }
+.lifecycle-period, .lifecycle-select .lifecycle-expired { grid-column: 1 / -1; }
+.lifecycle-expired { display: block; color: var(--color-warning-on); font-size: var(--font-size-small); }
+.lifecycle-panel { @include ui.surface; padding: var(--space-3); overflow-wrap: anywhere; }
+.lifecycle-panel h2 { margin: 0 0 var(--space-2); font-size: var(--font-size-section-title); }
+.lifecycle-data { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-block: var(--space-3); }
+.lifecycle-data dt { color: var(--color-text-muted); font-size: var(--font-size-small); }
+.lifecycle-data dd { margin: 0; }
+.lifecycle-operations { margin-top: var(--space-3); }
+.lifecycle-operations .compact-actions { margin-bottom: var(--space-2); }
+.lifecycle-operations ion-button { flex: 0 1 auto; }
+.lifecycle-panel .history-panel { margin-top: var(--space-3); }
+@media (max-width: 900px) {
+  .lifecycle-workspace { grid-template-columns: minmax(0, 1fr); }
+  .lifecycle-list { max-height: 45vh; }
 }

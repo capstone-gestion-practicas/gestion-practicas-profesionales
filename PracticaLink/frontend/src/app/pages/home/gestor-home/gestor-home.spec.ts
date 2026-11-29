@@ -238,6 +238,112 @@ describe('GestorHome', () => {
   });
 
   describe('estados de carga y error por sección', () => {
+    it('no adelanta ceros ni vacíos mientras las consultas están pendientes', () => {
+      const solicitudes = new Subject<SolicitudRevisionResumen[]>();
+      const incidencias = new Subject<IncidenciaPractica[]>();
+      const estudiantes = new Subject<EstudianteSinPractica[]>();
+      revisionService.listar.and.returnValue(solicitudes);
+      practicaService.listarIncidencias.and.returnValue(incidencias);
+      practicaService.listarEstudiantesSinPractica.and.returnValue(estudiantes);
+      crear();
+      for (let posicion = 0; posicion < 4; posicion++) {
+        expect(indicador(posicion).querySelector('strong')?.textContent?.trim()).toBe('…');
+      }
+      expect(texto()).not.toContain('0 de prioridad alta');
+      expect(texto()).not.toContain('0 con perfil incompleto');
+      expect(texto()).not.toContain('0 con más de 30 días');
+      expect(texto()).not.toContain('No hay solicitudes');
+      expect(texto()).not.toContain('No hay incidencias');
+
+      solicitudes.next([]); solicitudes.complete();
+      fixture.detectChanges();
+      expect(indicador(0).querySelector('strong')?.textContent?.trim()).toBe('0');
+      expect(texto()).toContain('No hay solicitudes pendientes de revisión.');
+      expect(indicador(2).querySelector('strong')?.textContent?.trim()).toBe('…');
+      incidencias.next([]); incidencias.complete();
+      estudiantes.next([]); estudiantes.complete();
+      fixture.detectChanges();
+      expect(texto()).toContain('No hay incidencias abiertas.');
+      expect(indicador(2).textContent).toContain('0 de prioridad alta');
+      expect(indicador(3).textContent).toContain('0 con perfil incompleto');
+    });
+
+    for (const seccion of ['solicitudes', 'incidencias', 'estudiantes'] as const) {
+      it(`reintenta solo ${seccion}, conserva los otros resultados y evita consultas simultáneas`, () => {
+        const solicitudes = [solicitud(17, 'REGISTRADA', 40, 'Estudiante sintético')];
+        const incidencias = [incidencia(18, 'ABIERTA', 'ALTA', 2)];
+        const estudiantes = [estudiante(19, 'Cuenta sintética', false, false)];
+        revisionService.listar.and.returnValue(of(solicitudes));
+        practicaService.listarIncidencias.and.returnValue(of(incidencias));
+        practicaService.listarEstudiantesSinPractica.and.returnValue(of(estudiantes));
+        if (seccion === 'solicitudes') revisionService.listar.and.returnValue(throwError(() => new Error('fallo')));
+        if (seccion === 'incidencias') practicaService.listarIncidencias.and.returnValue(throwError(() => new Error('fallo')));
+        if (seccion === 'estudiantes') practicaService.listarEstudiantesSinPractica.and.returnValue(throwError(() => new Error('fallo')));
+        crear();
+        const posicion = seccion === 'solicitudes' ? 0 : seccion === 'incidencias' ? 2 : 3;
+        expect(indicador(posicion).querySelector('strong')?.textContent?.trim()).toBe('—');
+        expect(indicador(posicion).querySelector('small')?.textContent).toBe('Sin datos disponibles');
+        expect(texto()).not.toContain(seccion === 'solicitudes' ? 'No hay solicitudes' : seccion === 'incidencias' ? 'No hay incidencias' : '0 con perfil incompleto');
+
+        const lectura = seccion === 'solicitudes' ? revisionService.listar
+          : seccion === 'incidencias' ? practicaService.listarIncidencias : practicaService.listarEstudiantesSinPractica;
+        const pendienteSolicitudes = new Subject<SolicitudRevisionResumen[]>();
+        const pendienteIncidencias = new Subject<IncidenciaPractica[]>();
+        const pendienteEstudiantes = new Subject<EstudianteSinPractica[]>();
+        if (seccion === 'solicitudes') revisionService.listar.and.returnValue(pendienteSolicitudes);
+        if (seccion === 'incidencias') practicaService.listarIncidencias.and.returnValue(pendienteIncidencias);
+        if (seccion === 'estudiantes') practicaService.listarEstudiantesSinPractica.and.returnValue(pendienteEstudiantes);
+        boton(seccion === 'estudiantes' ? 'Reintentar estudiantes sin práctica' : `Reintentar ${seccion}`)?.click();
+        fixture.detectChanges();
+        expect(indicador(posicion).querySelector('strong')?.textContent?.trim()).toBe('…');
+        if (seccion === 'solicitudes') component.cargarSolicitudes();
+        if (seccion === 'incidencias') component.cargarIncidencias();
+        if (seccion === 'estudiantes') component.cargarSinPractica();
+        expect(lectura).toHaveBeenCalledTimes(2);
+        expect(revisionService.listar).toHaveBeenCalledTimes(seccion === 'solicitudes' ? 2 : 1);
+        expect(practicaService.listarIncidencias).toHaveBeenCalledTimes(seccion === 'incidencias' ? 2 : 1);
+        expect(practicaService.listarEstudiantesSinPractica).toHaveBeenCalledTimes(seccion === 'estudiantes' ? 2 : 1);
+        if (seccion === 'solicitudes') { pendienteSolicitudes.next(solicitudes); pendienteSolicitudes.complete(); }
+        if (seccion === 'incidencias') { pendienteIncidencias.next(incidencias); pendienteIncidencias.complete(); }
+        if (seccion === 'estudiantes') { pendienteEstudiantes.next(estudiantes); pendienteEstudiantes.complete(); }
+        fixture.detectChanges();
+        expect(indicador(posicion).querySelector('strong')?.textContent?.trim()).toBe('1');
+        expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+        expect(texto()).toContain('Estudiante sintético');
+        expect(texto()).toContain('Incidencia 18');
+        expect(indicador(3).textContent).toContain('1 con perfil incompleto');
+      });
+    }
+
+    it('muestra indisponibilidad en los conteos secundarios si fallan todas las consultas', () => {
+      revisionService.listar.and.returnValue(throwError(() => new Error('fallo')));
+      practicaService.listarIncidencias.and.returnValue(throwError(() => new Error('fallo')));
+      practicaService.listarEstudiantesSinPractica.and.returnValue(throwError(() => new Error('fallo')));
+      crear();
+      expect(texto()).toContain('No fue posible cargar el resumen.');
+      expect(texto()).not.toContain('0 de prioridad alta');
+      expect(texto()).not.toContain('0 con perfil incompleto');
+      expect(texto()).not.toContain('0 con más de 30 días');
+      expect(fixture.nativeElement.querySelectorAll('[role="alert"]').length).toBe(3);
+    });
+
+    it('oculta datos anteriores tras error de refresco y admite un nuevo reintento fallido', () => {
+      practicaService.listarIncidencias.and.returnValue(of([incidencia(18, 'ABIERTA', 'ALTA', 2)]));
+      crear();
+      practicaService.listarIncidencias.and.returnValue(throwError(() => new Error('fallo')));
+      component.cargarIncidencias();
+      fixture.detectChanges();
+      boton('Reintentar incidencias')?.click();
+      fixture.detectChanges();
+      expect(indicador(2).querySelector('strong')?.textContent?.trim()).toBe('—');
+      expect(indicador(2).querySelector('small')?.textContent).toBe('Sin datos disponibles');
+      expect(fixture.nativeElement.querySelector('.gh-incidencia')).toBeNull();
+      expect(texto()).not.toContain('No hay incidencias abiertas.');
+      expect(revisionService.listar).toHaveBeenCalledTimes(1);
+      expect(practicaService.listarEstudiantesSinPractica).toHaveBeenCalledTimes(1);
+      expect(practicaService.listarIncidencias).toHaveBeenCalledTimes(3);
+    });
+
     it('muestra el error de solicitudes sin ocultar estudiantes sin práctica', () => {
       revisionService.listar.and.returnValue(throwError(() => new Error('fallo')));
       practicaService.listarEstudiantesSinPractica.and.returnValue(of([estudiante(9, 'Ana', true, false)]));

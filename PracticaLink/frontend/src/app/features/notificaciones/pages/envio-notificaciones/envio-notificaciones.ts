@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { AfterViewInit, Component, ElementRef, OnInit, inject, viewChild } from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, ElementRef, Injector, OnInit, afterNextRender, inject, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthStore } from '../../../../core/store/auth.store';
@@ -45,6 +46,55 @@ export class EnvioNotificaciones implements OnInit, AfterViewInit {
   private readonly authStore = inject(AuthStore);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly recordatorios = viewChild<ElementRef<HTMLElement>>('recordatorios');
+  private readonly injector = inject(Injector);
+  private readonly tituloConfirmacion = viewChild<ElementRef<HTMLElement>>('tituloConfirmacion');
+  private readonly selectorDestinatario = viewChild<ElementRef<HTMLSelectElement>>('selectorDestinatario');
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly pestanasAvisos = viewChild<ElementRef<HTMLElement>>('pestanasAvisos');
+  private readonly elemento: ElementRef<HTMLElement> = inject(ElementRef);
+  pestanaAvisos: 'nuevo' | 'recordatorios' = 'nuevo';
+
+  get destinatarioSeleccionado(): DestinatarioMensajePush | undefined {
+    return this.destinatarios.find(item => item.id_usuario === Number(this.destinatarioId));
+  }
+
+  seleccionarPestana(pestana: 'nuevo' | 'recordatorios'): void {
+    const fragmento = pestana === 'recordatorios' ? 'recordatorios' : undefined;
+    if (!this.espacioGestor || (this.route?.snapshot.fragment || undefined) === fragmento) return;
+    void this.router.navigate([], {
+      relativeTo: this.route, fragment: fragmento, preserveFragment: false, queryParamsHandling: 'preserve'
+    });
+  }
+
+  private aplicarFragmento(fragmento: string | null): void {
+    const siguiente = fragmento === 'recordatorios' ? 'recordatorios' : 'nuevo';
+    if (this.pestanaAvisos === siguiente) return;
+    const raiz = this.elemento.nativeElement;
+    const activo = raiz.ownerDocument.activeElement;
+    const panelAnterior = raiz.querySelector(this.pestanaAvisos === 'nuevo' ? '#aviso-panel-nuevo' : '#recordatorios');
+    const recuperarFoco = !!activo && (panelAnterior?.contains(activo) || this.pestanasAvisos()?.nativeElement.contains(activo));
+    this.pestanaAvisos = siguiente;
+    afterNextRender(() => {
+      if (!this.espacioGestor || this.pestanaAvisos !== siguiente) return;
+      // Evita dejar el foco en el panel que acaba de ocultarse al recorrer el historial.
+      if (recuperarFoco) this.pestanasAvisos()?.nativeElement.querySelector<HTMLButtonElement>(`#aviso-tab-${siguiente}`)?.focus();
+      else if (siguiente === 'recordatorios') this.recordatorios()?.nativeElement.scrollIntoView({ block: 'start' });
+    }, { injector: this.injector });
+  }
+
+  tecladoPestanas(evento: KeyboardEvent): void {
+    let destino: 'nuevo' | 'recordatorios';
+    switch (evento.key) {
+      case 'ArrowRight': case 'ArrowLeft': destino = this.pestanaAvisos === 'nuevo' ? 'recordatorios' : 'nuevo'; break;
+      case 'Home': destino = 'nuevo'; break;
+      case 'End': destino = 'recordatorios'; break;
+      default: return;
+    }
+    evento.preventDefault();
+    this.seleccionarPestana(destino);
+    this.pestanasAvisos()?.nativeElement.querySelector<HTMLButtonElement>(`#aviso-tab-${destino}`)?.focus();
+  }
+
   ngAfterViewInit(): void {
     if (this.route?.snapshot.fragment === 'recordatorios') this.recordatorios()?.nativeElement.scrollIntoView({ block: 'start' });
   }
@@ -58,6 +108,7 @@ export class EnvioNotificaciones implements OnInit, AfterViewInit {
   get espacioGestor(): boolean { return muestraEspacioGestor(this.authStore.contexto()); }
   estadoEnvio = '';
   error = '';
+  confirmacion: { id_usuario: number; nombre: string; titulo: string; mensaje: string } | null = null;
 
   constructor(
     private readonly servicio: NotificacionService,
@@ -65,6 +116,10 @@ export class EnvioNotificaciones implements OnInit, AfterViewInit {
   ) {}
 
   ngOnInit(): void {
+    if (this.espacioGestor && this.route?.snapshot.fragment === 'recordatorios') this.pestanaAvisos = 'recordatorios';
+    this.route?.fragment?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(fragment => {
+      if (this.espacioGestor) this.aplicarFragmento(fragment);
+    });
     this.cargarDestinatarios();
   }
 
@@ -74,9 +129,6 @@ export class EnvioNotificaciones implements OnInit, AfterViewInit {
     this.servicio.listarDestinatariosPush().subscribe({
       next: destinatarios => {
         this.destinatarios = destinatarios;
-        if (!this.destinatarioId && destinatarios.length) {
-          this.destinatarioId = String(destinatarios[0].id_usuario);
-        }
         this.cargandoDestinatarios = false;
       },
       error: () => {
@@ -87,7 +139,7 @@ export class EnvioNotificaciones implements OnInit, AfterViewInit {
   }
 
   enviar(): void {
-    if (this.enviando) return;
+    if (this.enviando || this.confirmacion) return;
     const titulo = this.titulo.trim();
     const mensaje = this.mensaje.trim();
     this.estadoEnvio = '';
@@ -103,7 +155,10 @@ export class EnvioNotificaciones implements OnInit, AfterViewInit {
         this.error = 'No hay estudiantes activos para el envío.';
         return;
       }
-      if (!window.confirm(`¿Enviar este mensaje a los ${this.destinatarios.length} estudiantes activos?`)) {
+      const alcance = this.espacioGestor
+        ? `¿Enviar este aviso a todos los estudiantes activos? ${this.destinatarios.length} en la última consulta; la cantidad puede cambiar durante el procesamiento.`
+        : `¿Enviar este mensaje a los ${this.destinatarios.length} estudiantes activos?`;
+      if (!window.confirm(`${alcance}\n\nTítulo: ${titulo}\nMensaje: ${mensaje}`)) {
         return;
       }
 
@@ -116,13 +171,27 @@ export class EnvioNotificaciones implements OnInit, AfterViewInit {
     }
 
     const idUsuario = Number(this.destinatarioId);
-    if (!Number.isInteger(idUsuario) || idUsuario <= 0) {
+    const destinatario = this.destinatarios.find(item => item.id_usuario === idUsuario);
+    if (!Number.isSafeInteger(idUsuario) || idUsuario <= 0 || !destinatario) {
       this.error = 'Selecciona un estudiante.';
       return;
     }
 
+    this.confirmacion = { id_usuario: idUsuario, nombre: destinatario.nombre, titulo, mensaje };
+    afterNextRender(() => requestAnimationFrame(() => this.tituloConfirmacion()?.nativeElement.focus()), { injector: this.injector });
+  }
+
+  cancelarRevision(): void {
+    this.confirmacion = null;
+    afterNextRender(() => requestAnimationFrame(() => this.selectorDestinatario()?.nativeElement.focus()), { injector: this.injector });
+  }
+
+  confirmarEnvio(): void {
+    if (this.enviando || !this.confirmacion) return;
+    const { id_usuario, titulo, mensaje } = this.confirmacion;
+    this.confirmacion = null;
     this.enviando = true;
-    this.servicio.enviarMensajePersonalizado({ id_usuario: idUsuario, titulo, mensaje }).subscribe({
+    this.servicio.enviarMensajePersonalizado({ id_usuario, titulo, mensaje }).subscribe({
       next: respuesta => this.completarEnvio(respuesta.mensaje),
       error: error => this.fallarEnvio(error, 'No fue posible enviar el mensaje.')
     });
@@ -141,6 +210,7 @@ export class EnvioNotificaciones implements OnInit, AfterViewInit {
     this.estadoEnvio = mensaje;
     this.titulo = '';
     this.mensaje = '';
+    if (this.modoEnvio === 'individual') this.destinatarioId = '';
   }
 
   private fallarEnvio(error: HttpErrorResponse, mensajePredeterminado: string): void {

@@ -32,9 +32,9 @@ export class GestorHome {
   protected readonly solicitudes = signal<SolicitudRevisionResumen[]>([]);
   protected readonly incidencias = signal<IncidenciaPractica[]>([]);
   protected readonly sinPractica = signal<EstudianteSinPractica[]>([]);
-  protected readonly cargandoSolicitudes = signal(true);
-  protected readonly cargandoIncidencias = signal(true);
-  protected readonly cargandoSinPractica = signal(true);
+  protected readonly cargandoSolicitudes = signal(false);
+  protected readonly cargandoIncidencias = signal(false);
+  protected readonly cargandoSinPractica = signal(false);
   protected readonly errorSolicitudes = signal('');
   protected readonly errorIncidencias = signal('');
   protected readonly errorSinPractica = signal('');
@@ -58,16 +58,28 @@ export class GestorHome {
   });
   ngOnInit(): void { this.recargar(); }
   recargar(): void {
+    this.cargarSolicitudes();
+    this.cargarIncidencias();
+    this.cargarSinPractica();
+  }
+  cargarSolicitudes(): void {
+    if (this.cargandoSolicitudes()) return;
     this.cargandoSolicitudes.set(true); this.errorSolicitudes.set('');
     this.revisiones.listar().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: datos => { this.solicitudes.set(datos); this.cargandoSolicitudes.set(false); },
       error: () => { this.errorSolicitudes.set('No fue posible cargar las solicitudes por revisar.'); this.cargandoSolicitudes.set(false); }
     });
+  }
+  cargarIncidencias(): void {
+    if (this.cargandoIncidencias()) return;
     this.cargandoIncidencias.set(true); this.errorIncidencias.set('');
     this.practicas.listarIncidencias().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: datos => { this.incidencias.set(datos); this.cargandoIncidencias.set(false); },
       error: () => { this.errorIncidencias.set('No fue posible cargar las incidencias.'); this.cargandoIncidencias.set(false); }
     });
+  }
+  cargarSinPractica(): void {
+    if (this.cargandoSinPractica()) return;
     this.cargandoSinPractica.set(true); this.errorSinPractica.set('');
     this.practicas.listarEstudiantesSinPractica().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: datos => { this.sinPractica.set(datos); this.cargandoSinPractica.set(false); },
@@ -76,6 +88,9 @@ export class GestorHome {
   }
   protected plural(n: number, singular: string, plural: string): string { return `${n} ${n === 1 ? singular : plural}`; }
   protected valorIndicador(cargando: boolean, error: string, valor: number): string { return error ? '—' : cargando ? '…' : String(valor); }
+  protected detalleIndicador(cargando: boolean, error: string, texto: string): string {
+    return cargando ? 'Cargando…' : error ? 'Sin datos disponibles' : texto;
+  }
   protected textoAntiguedad(fecha: string): string {
     if (!Number.isFinite(Date.parse(fecha))) return '';
     const n = dias(fecha); return n <= 0 ? 'hoy' : `hace ${this.plural(n, 'día', 'días')}`;

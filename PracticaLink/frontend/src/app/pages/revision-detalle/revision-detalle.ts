@@ -3,6 +3,8 @@ import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Params, Router } from '@angular/router';
 import { AuthStore } from '../../core/store/auth.store';
+import { muestraEspacioGestor } from '../../core/navigation/espacio-gestor';
+import { retornoGestor } from '../../core/navigation/retorno-practicas';
 import {
   IonButton, IonCard, IonCardContent, IonCol, IonContent, IonGrid, IonRow, IonSpinner, IonTextarea
 } from '@ionic/angular';
@@ -141,7 +143,7 @@ export class RevisionDetalle implements OnInit {
     ).subscribe({
       next: () => {
         this.guardando = false;
-        this.router.navigate(['/revisiones'], { queryParams: this.parametrosOrigen() });
+        this.volver();
       },
       error: (error: HttpErrorResponse) => {
         this.guardando = false;
@@ -152,7 +154,17 @@ export class RevisionDetalle implements OnInit {
 
   /** Vuelve al listado con el mismo estado, búsqueda, orden y página de origen. */
   volver(): void {
+    const retorno = muestraEspacioGestor(this.authStore.contexto()) ? retornoGestor(this.route.snapshot.queryParamMap) : null;
+    if (retorno?.origen === 'notificaciones') {
+      void this.router.navigate([retorno.ruta], { queryParams: retorno.filtros });
+      return;
+    }
     this.router.navigate(['/revisiones'], { queryParams: this.parametrosOrigen() });
+  }
+
+  get etiquetaVolver(): string {
+    const retorno = muestraEspacioGestor(this.authStore.contexto()) ? retornoGestor(this.route.snapshot.queryParamMap) : null;
+    return retorno?.origen === 'notificaciones' ? '← Volver a notificaciones' : '← Volver a solicitudes';
   }
 
   fechaEnvio(): string {

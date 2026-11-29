@@ -809,6 +809,13 @@ PATCH /incidencias/{id}/estado (cambio de estado sin historial HU016). El
 handler y su schema/servicio legado permanecen en el código sin registrar;
 `fn_actualizar_estado_incidencia` no se modificó en SQL.
 
+El listado global usa `EstadoIncidenciaLectura` en `IncidenciaResponse.estado`:
+admite ABIERTA, EN_REVISION, RESUELTA y CERRADA (históricos), además de PENDIENTE
+y EN_ATENCION (modernos), sin traducir valores ni aceptar estados arbitrarios.
+El tipo legado de escritura `EstadoIncidencia` conserva sus cuatro valores;
+el alta moderna sigue devolviendo PENDIENTE y la gestión moderna mantiene sus
+transiciones propias. Esta compatibilidad de lectura no cambia SQL ni permisos.
+
 Se incorporan PATCH /practicas/{id_practica}/incidencias/{id_incidencia}/estado
 y GET /practicas/{id_practica}/incidencias/{id_incidencia}/historial.
 Reutilizan app/incidencias y la conexión restringida INCIDENCIAS_DATABASE_URL,

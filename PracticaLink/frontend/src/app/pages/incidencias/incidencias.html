@@ -1,6 +1,5 @@
 <ion-content class="incidents-content">
   <ion-grid class="incidents-wrapper"><ion-row><ion-col size="12">
-    <app-pestanas-gestor [pestanas]="pestanas" activa="/incidencias" etiqueta="Secciones de Acompañamiento" />
     <app-supervision-admin />
     <header class="page-heading">
       <div>
@@ -16,20 +15,35 @@
     @if (mensaje) { <p class="success-message" role="status">{{ mensaje }}</p> }
     @if (error) { <p class="error-message" role="alert">{{ error }}</p> }
 
-    @if (cargando) {
-      <ion-card><ion-card-content class="center-state"><ion-spinner name="crescent"></ion-spinner><p>Cargando incidencias...</p></ion-card-content></ion-card>
-    } @else {
       <section class="pending-summary" aria-live="polite">
-        <div><span class="pending-number">{{ pendientes() }}</span><div><strong>Incidencias pendientes</strong><p>Abiertas o en revisión</p></div></div>
-        <ion-button fill="outline" (click)="soloPendientes = !soloPendientes">
+        <div><span class="pending-number">{{ cargandoIncidencias ? '…' : errorIncidencias ? '—' : pendientes() }}</span><div><strong>Incidencias pendientes</strong><p>{{ cargandoIncidencias ? 'Cargando…' : errorIncidencias ? 'Sin datos disponibles' : 'Abiertas o en revisión' }}</p></div></div>
+        <ion-button fill="outline" [disabled]="cargandoIncidencias || !!errorIncidencias" (click)="alternarPendientes()">
           {{ soloPendientes ? 'Ver todas' : 'Ver pendientes' }}
         </ion-button>
       </section>
 
+      @if (espacioGestor) {
+        <app-operacion-academica><section class="compact-filters" aria-label="Registrar incidencia">
+          @if (cargandoPracticas) { <p role="status">Cargando prácticas...</p> }
+          @else if (errorPracticas) { <p role="alert">{{ errorPracticas }}</p><ion-button fill="outline" (click)="cargarPracticas()">Reintentar prácticas</ion-button> }
+          @else if (practicas.length) {
+            <ion-select class="compact-practica-select" label="Práctica" labelPlacement="stacked" interface="popover" [interfaceOptions]="{ cssClass: 'gestor-ui-modal gestor-practicas-select' }" [(ngModel)]="practicaSeleccionada">
+              @for (practica of practicas; track practica.id_practica) { <ion-select-option [value]="practica.id_practica">#{{ practica.id_practica }} · {{ practica.estudiante }} · {{ practica.centro_practica }}</ion-select-option> }
+            </ion-select>
+            <ion-button [disabled]="!puedeRegistrar()" (click)="abrirRegistro()">Registrar incidencia</ion-button>
+            @if (!puedeRegistrar()) { <p>Las incidencias se registran cuando la práctica está en curso.</p> }
+          } @else { <p>No hay prácticas activas disponibles para registrar incidencias.</p> }
+        </section></app-operacion-academica>
+      } @else {
       <app-operacion-academica><ion-card class="create-card">
         <ion-card-header><ion-card-title>Registrar incidencia</ion-card-title></ion-card-header>
         <ion-card-content>
-          @if (practicas.length) {
+          @if (cargandoPracticas) {
+            <p role="status">Cargando prácticas...</p>
+          } @else if (errorPracticas) {
+            <p role="alert">{{ errorPracticas }}</p>
+            <ion-button fill="outline" (click)="cargarPracticas()">Reintentar prácticas</ion-button>
+          } @else if (practicas.length) {
             <div class="form-grid">
               <ion-select label="Práctica" labelPlacement="stacked" interface="popover" [(ngModel)]="practicaSeleccionada">
                 @for (practica of practicas; track practica.id_practica) {
@@ -60,12 +74,64 @@
           }
         </ion-card-content>
       </ion-card></app-operacion-academica>
+      }
 
+
+    @if (espacioGestor) {
+      <div class="compact-filters"><label>Buscar en esta consulta
+        <input type="search" [ngModel]="busqueda" (ngModelChange)="cambiarBusqueda($event)" placeholder="Estudiante, centro o estado" />
+      </label></div>
+    }
       <section class="incident-section" aria-label="Incidencias registradas">
-        <div class="section-heading"><h2>{{ soloPendientes ? 'Requieren atención' : 'Todas las incidencias' }}</h2><span>{{ incidenciasVisibles().length }} registros</span></div>
+        @if (cargandoIncidencias) {
+          <ion-card><ion-card-content class="center-state" role="status"><ion-spinner name="crescent"></ion-spinner><p>Cargando incidencias...</p></ion-card-content></ion-card>
+        } @else if (errorIncidencias) {
+          <p class="error-message" role="alert">{{ errorIncidencias }}</p>
+          <ion-button fill="outline" (click)="cargarIncidencias()">Reintentar incidencias</ion-button>
+        } @else {
+        <div class="section-heading"><h2>{{ soloPendientes ? 'Requieren atención' : 'Todas las incidencias' }}</h2>@if (!espacioGestor) { <span>{{ incidenciasVisibles().length }} registros</span> }</div>
+        @if (espacioGestor) {
+          <p class="resumen-conteos" role="status">Disponibles en esta consulta: {{ incidencias.length }} · Resultados de búsqueda y filtros: {{ paginaCompacta.total }} · En esta página: {{ paginaCompacta.items.length }}</p>
+        }
         @if (!incidenciasVisibles().length) {
           <ion-card><ion-card-content>{{ soloPendientes ? 'No hay incidencias pendientes.' : 'Aún no se han registrado incidencias.' }}</ion-card-content></ion-card>
         } @else {
+          @if (espacioGestor) {
+            <table class="compact-table compact-table--operativa compact-table--incidencias" role="table">
+              <caption>Incidencias recibidas · {{ soloPendientes ? 'requieren atención' : 'todas' }}</caption>
+              <thead><tr><th scope="col" class="compact-identity">Incidencia / Estudiante</th><th scope="col">Centro</th><th scope="col">Estado / Prioridad</th><th scope="col">Fecha</th><th scope="col" class="compact-operations">Acción</th></tr></thead>
+              <tbody>
+                @for (incidencia of paginaCompacta.items; track incidencia.id_incidencia) {
+                  <tr data-registro class="incident-card" [class.incident-pending]="esPendiente(incidencia) && !enAtencion(incidencia)" [class.incident-attention]="enAtencion(incidencia)" role="row">
+                    <td class="compact-identity" role="cell"><strong>{{ incidencia.estudiante || 'Sin estudiante informado' }}</strong><small> #{{ incidencia.id_incidencia }} · Práctica #{{ incidencia.id_practica }}</small></td>
+                    <td data-label="Centro" role="cell">{{ incidencia.centro_practica || 'Sin centro informado' }}</td>
+                    <td data-label="Estado y prioridad" role="cell"><strong class="incident-state">{{ incidencia.estado }}</strong><span class="priority-tag" [class.priority-high]="incidencia.prioridad === 'ALTA' || incidencia.prioridad === 'CRITICA'">Prioridad {{ incidencia.prioridad }}</span>@if (incidencia.alerta) { <span>Alerta pendiente</span> }</td>
+                    <td data-label="Fecha" role="cell">{{ incidencia.fecha | date:'dd/MM/yyyy':'UTC' }}@if (incidencia.fecha_resolucion) { <small>Atendida {{ incidencia.fecha_resolucion | date:'dd/MM/yyyy HH:mm' }}</small> }<details class="compact-secondary"><summary>Descripción y responsable</summary><p>{{ incidencia.descripcion }}</p><p>Registrada por {{ incidencia.usuario }}</p><p>{{ incidencia.correo_estudiante }}</p><p>El cambio de estado se gestiona desde la ficha de la práctica.</p></details></td>
+                    <td class="compact-operations" role="cell">
+                      @if (puedeConsultar(incidencia.id_practica)) { <div class="compact-actions"><ion-button fill="outline" (click)="abrirDetalle(incidencia.id_practica, incidencia.id_incidencia)" [attr.aria-label]="'Gestionar · Historial y gestión de la incidencia ' + incidencia.id_incidencia + ' · Práctica ' + incidencia.id_practica">Gestionar</ion-button></div> }
+                      @else {
+                        <details class="compact-secondary compact-management-help">
+                          <summary [attr.aria-label]="'No disponible · Motivo de la ausencia de Gestionar para la incidencia ' + incidencia.id_incidencia">No disponible</summary>
+                          @if (cargandoPracticas) { <p>Se están consultando las prácticas disponibles para gestionar.</p> }
+                          @else if (errorPracticas) { <p>No se pudieron cargar las prácticas. Usa «Reintentar prácticas» para volver a consultar.</p> }
+                          @else { <p>Esta práctica no está incluida en tu consulta de gestión actual.</p> }
+                        </details>
+                      }
+                    </td>
+                  </tr>
+                }
+              @if (paginaCompacta.total === 0) { <tr><td colspan="5">No hay resultados con esta búsqueda.</td></tr> }
+</tbody>
+            </table>
+      <nav class="compact-pagination" aria-label="Paginación local de resultados">
+        <p role="status">Mostrando {{ paginaCompacta.desde }}–{{ paginaCompacta.hasta }} de {{ paginaCompacta.total }} resultados de esta consulta</p>
+        <div class="compact-actions">
+          <ion-button fill="outline" [disabled]="paginaCompacta.pagina <= 1" (click)="cambiarPagina(paginaCompacta.pagina - 1)">Anterior</ion-button>
+          <span>Página {{ paginaCompacta.pagina }} de {{ paginaCompacta.paginas }}</span>
+          <ion-button fill="outline" [disabled]="paginaCompacta.pagina >= paginaCompacta.paginas" (click)="cambiarPagina(paginaCompacta.pagina + 1)">Siguiente</ion-button>
+        </div>
+      </nav>
+          } @else {
           <div class="incident-list">
             @for (incidencia of incidenciasVisibles(); track incidencia.id_incidencia) {
               <ion-card class="incident-card" [class.incident-pending]="esPendiente(incidencia)">
@@ -84,14 +150,15 @@
                   <p class="incident-state">Estado: <strong>{{ incidencia.estado }}</strong></p>
                   <p class="student-email">El cambio de estado se gestiona desde la ficha de la práctica.</p>
                   @if ((espacioGestor || espacioAdmin) && puedeConsultar(incidencia.id_practica)) {
-                    <ion-button fill="outline" (click)="abrirDetalle(incidencia.id_practica)">{{ espacioAdmin ? 'Consultar práctica e incidencias' : 'Historial y gestión de la incidencia' }}</ion-button>
+                    <ion-button fill="outline" (click)="abrirDetalle(incidencia.id_practica, incidencia.id_incidencia)">{{ espacioAdmin ? 'Consultar práctica e incidencias' : 'Historial y gestión de la incidencia' }}</ion-button>
                   }
                 </ion-card-content>
               </ion-card>
             }
           </div>
+          }
+        }
         }
       </section>
-    }
   </ion-col></ion-row></ion-grid>
 </ion-content>

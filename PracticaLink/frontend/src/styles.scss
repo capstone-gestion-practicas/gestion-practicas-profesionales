@@ -1,3 +1,6 @@
+@use './app/features/gestor/styles/gestor-ui';
+
+
 /* You can add global styles to this file, and also import other style files */
 @import "@ionic/angular/css/core.css";
 
@@ -575,3 +578,5 @@ ion-modal.practice-details-modal {
     min-height: 0;
   }
 }
+
+@include gestor-ui.shared;

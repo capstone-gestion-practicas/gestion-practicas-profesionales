@@ -75,6 +75,21 @@ describe('PracticasListado · resumen HU017', () => {
 
   afterEach(() => fixture?.destroy());
 
+  it('el nombre accesible de cada estudiante contiene su texto visible y la práctica correspondiente', () => {
+    listado.items = [1, 2].map(id => ({ ...practica(id),
+      estudiante: { id_estudiante: id, nombre: `María Estudiante con apellidos extensos ${id}` }
+    }));
+    crear();
+    const botones = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.compact-link'));
+    expect(botones.length).toBe(2);
+    botones.forEach((boton, i) => {
+      expect(boton.textContent?.trim()).toBe(listado.items[i].estudiante.nombre);
+      expect(boton.getAttribute('aria-label')).toContain(boton.textContent!.trim());
+      expect(boton.getAttribute('aria-label')).toContain(`Ver detalle de práctica ${listado.items[i].id_practica}`);
+      expect(boton.getAttribute('aria-labelledby')).toBeNull();
+    });
+  });
+
   // ---------- llamadas y estrategia sin N+1 ----------
   it('calls the summary once with pagination only and never per practice', () => {
     crear();
@@ -127,7 +142,7 @@ describe('PracticasListado · resumen HU017', () => {
 
   it('shows finalized practices with pending incidences', () => {
     crear();
-    const finalizada = fixture.nativeElement.querySelectorAll('ion-card')[1] as HTMLElement;
+    const finalizada = fixture.nativeElement.querySelectorAll('[data-registro], ion-card')[1] as HTMLElement;
     expect(finalizada.textContent).toContain('Finalizada');
     expect(finalizada.textContent).toContain('Pendientes: 1');
   });
@@ -168,7 +183,7 @@ describe('PracticasListado · resumen HU017', () => {
     expect(component.enGestionDe(2)).toBe(1);
     expect(component.fechaPendienteDe(2)).toBeNull();
     // Práctica 2 es la segunda tarjeta del listado de prueba (FINALIZADA).
-    const tarjeta = fixture.nativeElement.querySelectorAll('ion-card')[1] as HTMLElement;
+    const tarjeta = fixture.nativeElement.querySelectorAll('[data-registro], ion-card')[1] as HTMLElement;
     expect(tarjeta.textContent).toContain('Pendientes: 0');
     expect(tarjeta.textContent).toContain('En gestión: 1');
     expect(tarjeta.textContent).not.toContain('Pendiente desde');

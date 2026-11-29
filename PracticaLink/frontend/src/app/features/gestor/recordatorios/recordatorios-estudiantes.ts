@@ -9,7 +9,7 @@ import { PracticaService } from '../../../core/services/practica.service';
 @Component({
   selector: 'app-recordatorios-estudiantes', standalone: true,
   templateUrl: './recordatorios-estudiantes.html',
-  styleUrl: '../../../pages/home/gestor-home/gestor-home.scss',
+  styleUrl: './recordatorios-estudiantes.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class RecordatoriosEstudiantes {
@@ -26,6 +26,10 @@ export class RecordatoriosEstudiantes {
   readonly seleccionables = computed(() => this.estudiantes()
     .filter(e => !e.recordatorio_enviado_hoy && !this.enviados().has(e.id_usuario)).map(e => e.id_usuario));
   readonly enviables = computed(() => this.seleccionados().filter(id => this.seleccionables().includes(id)));
+  readonly estudiantesSeleccionados = computed(() => {
+    const ids = new Set(this.enviables());
+    return this.estudiantes().filter(estudiante => ids.has(estudiante.id_usuario));
+  });
   readonly todosSeleccionados = computed(() => this.seleccionables().length > 0
     && this.seleccionables().every(id => this.seleccionados().includes(id)));
   readonly fallidos = computed(() => Object.entries(this.resultados())

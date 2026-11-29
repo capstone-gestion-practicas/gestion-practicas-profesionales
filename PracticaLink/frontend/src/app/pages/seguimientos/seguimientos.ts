@@ -1,11 +1,13 @@
+import { numeroPagina, paginarLocal } from '../../features/gestor/listados/paginacion-local';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { SupervisionAdmin } from '../../features/administrador/supervision-admin';
 import { OperacionAcademica } from '../../features/administrador/operacion-academica';
 import { muestraEspacioAdministrador } from '../../core/navigation/espacio-administrador';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthStore } from '../../core/store/auth.store';
 import { esEspacioGestorDedicado } from '../../core/navigation/espacio-gestor';
 import {
@@ -34,14 +36,16 @@ import {
   SeguimientoHistorialItem
 } from '../../core/models/seguimiento.models';
 import { PracticaService } from '../../core/services/practica.service';
+import { EstadoBadge, presentarEstado } from '../../shared/components/estado-badge/estado-badge';
 import { muestraEspacioGestor } from '../../core/navigation/espacio-gestor';
-import { PESTANAS_ACOMPANAMIENTO, PestanasGestor } from '../../features/gestor/pestanas/pestanas-gestor';
+import { PESTANAS_GESTION_PRACTICAS, PestanasGestor } from '../../features/gestor/pestanas/pestanas-gestor';
 
 @Component({
   selector: 'app-seguimientos',
   standalone: true,
   imports: [
     CommonModule,
+    EstadoBadge,
     SupervisionAdmin, OperacionAcademica,
     PestanasGestor,
     FormsModule,
@@ -69,15 +73,45 @@ export class Seguimientos implements OnInit {
   get espacioGestor(): boolean { return muestraEspacioGestor(this.authStore.contexto()); }
   abrirRegistro(practica: PracticaEstadoResumen): void {
     if (practica.estado !== 'EN_CURSO') return;
+    if (this.espacioGestor) {
+      void this.router.navigate(['/practicas', practica.id_practica, 'seguimiento', 'nuevo'], {
+        queryParams: { origen: 'seguimientos', ...this.contextoListado(), vista: 'seguimientos' }
+      });
+      return;
+    }
     void this.router.navigate(['/practicas', practica.id_practica, 'seguimiento', 'nuevo']);
   }
   abrirDetalle(practica: PracticaEstadoResumen): void {
+    if (this.espacioGestor) {
+      void this.router.navigate(['/practicas', practica.id_practica], { queryParams: { origen: 'seguimientos', ...this.contextoListado() } });
+      return;
+    }
     void this.router.navigate(['/practicas', practica.id_practica]);
   }
   private readonly authStore = inject(AuthStore);
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
+  busqueda = '';
+  paginaActual = 1;
+  get paginaCompacta() {
+    const q = this.busqueda.trim().toLocaleLowerCase();
+    return paginarLocal(this.practicas.filter(p => !q || [p.estudiante, p.rut_estudiante, p.centro_practica, p.estado, presentarEstado(p.estado).etiqueta]
+      .some(valor => valor.toLocaleLowerCase().includes(q))), this.paginaActual);
+  }
+  contextoListado() {
+    return { ...(this.busqueda ? { q: this.busqueda } : {}), ...(this.paginaCompacta.pagina > 1 ? { pagina: this.paginaCompacta.pagina } : {}) };
+  }
+  cambiarBusqueda(valor: string): void { this.busqueda = valor; this.paginaActual = 1; this.sincronizarListado(true); }
+  cambiarPagina(pagina: number): void {
+    this.paginaActual = Math.max(1, Math.min(pagina, this.paginaCompacta.paginas)); this.sincronizarListado();
+  }
+  private sincronizarListado(reemplazar = false): void {
+    if (this.espacioGestor && this.route) void this.router.navigate([], { relativeTo: this.route,
+      queryParams: this.contextoListado(), replaceUrl: reemplazar });
+  }
   practicas: PracticaEstadoResumen[] = [];
   readonly medios = MEDIOS_CONTACTO;
-  readonly pestanas = PESTANAS_ACOMPANAMIENTO;
+  readonly pestanas = PESTANAS_GESTION_PRACTICAS;
   readonly historiales = new Map<number, SeguimientoHistorialItem[]>();
   readonly fechas = new Map<number, string>();
   readonly tipos = new Map<number, string>();
@@ -96,7 +130,14 @@ export class Seguimientos implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    if (this.espacioGestor) this.route?.queryParamMap?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      this.busqueda = params.get('q') ?? ''; this.paginaActual = numeroPagina(params.get('pagina'));
+    });
     this.cargar();
+  }
+
+  reintentarCarga(): void {
+    if (this.error && !this.cargando && !this.practicas.length) this.cargar();
   }
 
   cargar(): void {
