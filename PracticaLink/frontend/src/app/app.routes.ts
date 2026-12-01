@@ -4,6 +4,9 @@ import { authGuard } from './core/guards/auth.guard';
 import { roleGuard } from './core/guards/role.guard';
 import { studentHomeSpaceGuard } from './core/guards/student-home-space.guard';
 import { ESPACIO_PAGINA } from './core/navigation/espacio-pagina.token';
+import { salirCompletarPerfilGuard } from './features/estudiante/profile/completar-perfil/completar-perfil.guard';
+
+import { salirRegistrarPracticaGuard } from './features/estudiante/practice/registrar-practica/registrar-practica.guard';
 
 export const routes: Routes = [
   {
@@ -30,6 +33,16 @@ export const routes: Routes = [
       {
         path: 'perfil', canActivate: [authGuard, roleGuard], data: { roles: ['ESTUDIANTE'] },
         loadComponent: () => import('./features/estudiante/profile/student-profile').then(m => m.StudentProfile)
+      },
+      {
+        path: 'registrar-practica', canActivate: [authGuard, roleGuard], data: { roles: ['ESTUDIANTE'] },
+        canDeactivate: [salirRegistrarPracticaGuard],
+        loadComponent: () => import('./features/estudiante/practice/registrar-practica/registrar-practica').then(m => m.RegistrarPractica)
+      },
+      {
+        path: 'completar-perfil', canActivate: [authGuard, roleGuard], data: { roles: ['ESTUDIANTE'] },
+        canDeactivate: [salirCompletarPerfilGuard],
+        loadComponent: () => import('./features/estudiante/profile/completar-perfil/completar-perfil').then(m => m.CompletarPerfil)
       }
     ]
   },

@@ -13,8 +13,6 @@ import { AuthStore } from '../../../core/store/auth.store';
 import { NotificacionService } from '../../notificaciones/services/notificacion.service';
 import { StudentLayout } from './student-layout';
 import { StudentHome } from '../home/student-home';
-import { PracticaForm } from '../../../pages/practica-form/practica-form';
-import { CompletarPerfilModal } from '../components/completar-perfil-modal/completar-perfil-modal';
 
 @Component({ standalone: true, template: '<p>Contenido de ruta de prueba</p>' })
 class LayoutTestPage {}
@@ -27,7 +25,9 @@ const testRoutes: Routes = [
       { path: 'inicio', component: LayoutTestPage },
       { path: 'mi-practica', component: LayoutTestPage },
       { path: 'notificaciones', component: LayoutTestPage },
-      { path: 'perfil', component: LayoutTestPage }
+      { path: 'perfil', component: LayoutTestPage },
+      { path: 'completar-perfil', component: LayoutTestPage },
+      { path: 'registrar-practica', component: LayoutTestPage }
     ]
   },
   { path: 'home', component: LayoutTestPage },
@@ -220,14 +220,15 @@ describe('StudentLayout', () => {
     expect(abrirCompletarPerfil).toHaveBeenCalled();
   });
 
-  it('carga los formularios solo cuando se solicitan', async () => {
+  it('navega a las páginas de práctica y perfil sin abrir modales', async () => {
     const layout = TestBed.createComponent(StudentLayout).componentInstance;
 
     await layout.abrirRegistroPractica();
-    expect(modalController.create).toHaveBeenCalledWith(jasmine.objectContaining({ component: PracticaForm }));
+    expect(TestBed.inject(Router).url).toBe('/estudiante/registrar-practica?retorno=inicio');
 
     await layout.abrirCompletarPerfil();
-    expect(modalController.create).toHaveBeenCalledWith(jasmine.objectContaining({ component: CompletarPerfilModal }));
+    expect(TestBed.inject(Router).url).toBe('/estudiante/completar-perfil?retorno=inicio');
+    expect(modalController.create).not.toHaveBeenCalled();
   });
 
   afterEach(() => sessionStorage.clear());

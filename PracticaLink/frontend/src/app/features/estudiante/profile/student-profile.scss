@@ -146,7 +146,15 @@
   cursor: default;
 }
 
-.student-profile__copiar:focus-visible {
+.student-profile__completar {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.student-profile__copiar:focus-visible, .student-profile__completar:focus-visible {
   outline: 3px solid var(--student-focus);
   outline-offset: 2px;
 }

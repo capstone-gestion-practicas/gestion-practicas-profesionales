@@ -232,7 +232,31 @@ en el historial junto al cambio del estado a `EN_REVISION`.
 5. El backend crea la cuenta con el rol `ESTUDIANTE`.
 6. No se crea todavía un perfil académico.
 7. Tras una respuesta exitosa, el formulario vuelve al modo de inicio de sesión y conserva el correo ingresado.
-8. Si la cuenta continúa como estudiante, completa RUT, carrera y sede desde el modal del Home.
+8. Si la cuenta continúa como estudiante, completa RUT y carrera en
+   `/estudiante/completar-perfil`, accesible desde Inicio, Mi práctica y Mi perfil.
+   Teléfono y dirección son opcionales. El retorno solo admite `inicio`,
+   `mi-practica` o `perfil`; la entrada directa regresa a Inicio. La página avisa
+   antes de descartar datos y bloquea la navegación durante el guardado, salvo al
+   cambiar o cerrar la sesión. El registro de práctica conserva su modal.
+
+El campo Carrera utiliza un combobox de selección explícita, con búsqueda local
+por nombre o escuela insensible a mayúsculas y tildes. El catálogo inmutable está
+en `features/estudiante/data/carreras.ts`: 13 carreras de Sede Alameda, fuente
+<https://www.duoc.cl/sedes/alameda/>, revisión 2026-11-29. Las actualizaciones deben
+contrastarse con esa fuente y aprobarse funcionalmente, conservando metadatos y
+pruebas. El texto de búsqueda es un borrador distinto de la selección; editarlo
+invalida la selección anterior. Solo el nombre canónico se envía como `carrera`.
+Esta validación de pertenencia afecta al formulario de creación, no a perfiles
+históricos ni al contrato backend, que continúa aceptando strings por longitud.
+En el formulario de creación, Sede es Alameda y se muestra en solo lectura.
+El payload usa la sede fija del catálogo, no una entrada editable. Los perfiles
+históricos conservan sus datos de sede. Una carrera seleccionada no repite la
+ayuda visual de búsqueda; se conserva el anuncio accesible de selección.
+
+Completar perfil reutiliza `PerfilEstudianteWorkflowService`: un POST confirmado
+se recupera reintentando solo GET `/auth/context`. Una respuesta POST incierta se
+reconcilia mediante ese GET y no habilita otra escritura mientras persista la
+incertidumbre. Este estado se conserva por usuario en memoria, no tras recargar.
 
 El registro público no solicita datos académicos. Esto permite que una cuenta
 pueda promoverse posteriormente a `GESTOR` o `ADMINISTRADOR` sin crear un perfil
@@ -330,7 +354,11 @@ proyecto nativo vive en `frontend/android` y se sincroniza con `npm run apk:sync
 - `home.html`: presentación del contexto disponible.
 - `pages/seguimientos`: registro y consulta del historial EP05 por práctica.
 - `pages/incidencias`: listado y registro de incidencias con el contrato EP06 (`tipo`, `descripcion`). No cambia estados: la gestión de estado es HU016, desde la ficha de la práctica.
-- `practica-form`: modal de registro, búsqueda por RUT e ingreso manual del centro.
+- `features/estudiante/practice/registrar-practica`: página `/estudiante/registrar-practica` dentro del layout estudiante, protegida por autenticación y rol ESTUDIANTE (también multirrol). Sustituye el modal PracticaForm.
+  - Tres etapas con un único FormGroup: centro (lookup explícito o ingreso manual), antecedentes opcionales y confirmación del payload normalizado. Los controles permanecen montados entre pasos.
+  - Usa `RegistroPracticaWorkflowService` sin repetir POST confirmado o incierto; conserva las correcciones D01–D08. El workflow mantiene evidencia en memoria por cuenta, no tras recargar la aplicación.
+  - Retornos enumerados a `inicio` o `mi-practica` (por defecto `inicio`), confirmación de descarte y guard de salida durante POST/GET. `beforeunload` advierte al cerrar o recargar; el navegador decide si muestra la advertencia.
+  - Requiere perfil y ausencia de `practica_actual`; no habilita otro registro por una práctica histórica finalizada o rechazada.
 - `practica.service.ts`: registro de prácticas y consulta de empresas.
 - `usuario.service.ts`: comunicación con los endpoints administrativos.
 - `usuarios.ts`: estado y acciones del panel de gestión de usuarios.

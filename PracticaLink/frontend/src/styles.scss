@@ -280,13 +280,6 @@ ion-textarea::part(native):-webkit-autofill:focus {
   .profile-modal-actions ion-button, .modal-actions ion-button, .form-wrapper .actions ion-button { width: 100%; }
 }
 
-ion-modal.practice-registration-modal {
-  --width: min(960px, calc(100% - 32px));
-  --height: min(860px, calc(100% - 32px));
-  --border-radius: 18px;
-  --box-shadow: 0 24px 70px rgba(32, 55, 45, .24);
-}
-
 ion-modal.requests-modal {
   --width: min(720px, calc(100% - 32px));
   --height: min(82vh, 640px);
@@ -301,13 +294,6 @@ ion-modal.request-detail-modal {
   --border-radius: 16px;
 }
 
-@media (max-width: 640px) {
-  ion-modal.practice-registration-modal {
-    --width: 100%;
-    --height: 100%;
-    --border-radius: 0;
-  }
-}
 button.notification-mark {
   position: relative;
   display: grid;

@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, inject } from '@angular/core';
 import type { OutputEmitterRef } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { IonIcon, ModalController } from '@ionic/angular';
+import { IonIcon } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
   briefcaseOutline,
@@ -16,6 +16,8 @@ import { BrandMark } from '../../../shared/components/brand-mark/brand-mark';
 import { StudentAccount } from './student-account/student-account';
 import { NotificacionService } from '../../notificaciones/services/notificacion.service';
 import { Subscription } from 'rxjs';
+import { retornoRegistro } from '../practice/registrar-practica/retorno-registro';
+import { retornoPerfil } from '../profile/completar-perfil/retorno-perfil';
 
 interface StudentActionSource {
   solicitarCompletarPerfil: OutputEmitterRef<void>;
@@ -41,7 +43,6 @@ export class StudentLayout {
   private readonly router = inject(Router);
   private readonly sesion = inject(SesionService);
   private readonly notificacionService = inject(NotificacionService);
-  private readonly modalController = inject(ModalController);
   private readonly destroyRef = inject(DestroyRef);
   private accionesRuta = new Subscription();
   readonly contexto = this.authStore.contexto;
@@ -73,23 +74,17 @@ export class StudentLayout {
   }
 
   async abrirRegistroPractica(): Promise<void> {
-    const { PracticaForm } = await import('../../../pages/practica-form/practica-form');
-    const modal = await this.modalController.create({
-      component: PracticaForm,
-      cssClass: 'practice-registration-modal',
-      backdropDismiss: false
-    });
-    await modal.present();
+    const segmentos = this.router.parseUrl(this.router.url).root.children['primary']?.segments;
+    const retorno = retornoRegistro(segmentos?.[0]?.path === 'estudiante' ? segmentos[1]?.path : null);
+    await this.router.navigate(['/estudiante/registrar-practica'], { queryParams: { retorno } });
   }
 
   async abrirCompletarPerfil(): Promise<void> {
-    const { CompletarPerfilModal } = await import('../components/completar-perfil-modal/completar-perfil-modal');
-    const modal = await this.modalController.create({
-      component: CompletarPerfilModal,
-      cssClass: 'student-profile-modal',
-      backdropDismiss: false
+    const segmentos = this.router.parseUrl(this.router.url).root.children['primary']?.segments;
+    const retorno = retornoPerfil(segmentos?.[0]?.path === 'estudiante' ? segmentos[1]?.path : null);
+    await this.router.navigate(['/estudiante/completar-perfil'], {
+      queryParams: { retorno }
     });
-    await modal.present();
   }
 
   abrirEspacioGestion(): void {

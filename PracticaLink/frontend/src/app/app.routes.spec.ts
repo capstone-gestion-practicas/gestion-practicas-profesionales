@@ -37,7 +37,7 @@ describe('Practice consultation routing', () => {
     const student = aplanarRutas(routes).find(route => route.path === 'estudiante')!;
     expect(student.canActivate).toEqual([authGuard, roleGuard]);
     expect(student.data?.['roles']).toEqual(['ESTUDIANTE']);
-    expect(student.children?.map(route => route.path)).toEqual(['', 'inicio', 'mi-practica', 'notificaciones', 'perfil']);
+    expect(student.children?.map(route => route.path)).toEqual(['', 'inicio', 'mi-practica', 'notificaciones', 'perfil', 'registrar-practica', 'completar-perfil']);
     for (const child of student.children?.filter(route => route.path) ?? []) {
       expect(child.canActivate).toEqual([authGuard, roleGuard]);
       expect(child.data?.['roles']).toEqual(['ESTUDIANTE']);

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { AuthStore } from '../../../core/store/auth.store';
 
@@ -8,6 +9,7 @@ const SIN_DATO = 'No registrado';
 @Component({
   selector: 'app-student-profile',
   standalone: true,
+  imports: [RouterLink],
   templateUrl: './student-profile.html',
   styleUrl: './student-profile.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

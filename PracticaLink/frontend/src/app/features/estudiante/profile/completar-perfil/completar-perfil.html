@@ -1,0 +1,69 @@
+<section class="completar-perfil" aria-labelledby="completar-perfil-titulo">
+  <header>
+    <h1 id="completar-perfil-titulo" tabindex="-1" #titulo>Completar perfil</h1>
+    <p>Completa tus datos para habilitar el registro de tu práctica.</p>
+  </header>
+  @if (!cuentaVigente) {
+    <p role="alert">Tu sesión cambió. Vuelve a ingresar antes de completar el perfil.</p>
+  } @else if (contexto()?.perfil) {
+    <p role="status">Tu perfil ya está registrado. Regresando…</p>
+  } @else {
+    <p class="estado" role="status" aria-live="polite">{{ guardando() ? 'Guardando perfil. Espera mientras confirmamos tus datos.' : '' }}</p>
+    <form [formGroup]="formulario" (ngSubmit)="guardar()" novalidate [attr.aria-busy]="guardando()">
+      <p class="ayuda">RUT y carrera son obligatorios. Teléfono y dirección son opcionales.</p>
+      <div class="campos">
+        @for (campo of campos; track campo.clave) {
+          <div class="campo" [class.campo-ancho]="campo.clave === 'direccion'">
+            <label [for]="'perfil-' + campo.clave">{{ campo.etiqueta }}{{ campo.clave === 'sede' ? ' (solo lectura)' : campo.obligatorio ? ' (obligatorio)' : ' (opcional)' }}</label>
+            @if (campo.clave === 'carrera') {
+              <div class="selector-carrera" (focusout)="salirDelSelector($event)">
+                <input id="perfil-carrera" type="text" role="combobox" formControlName="busquedaCarrera"
+                  autocomplete="off" spellcheck="false" required aria-autocomplete="list" aria-haspopup="listbox"
+                  [attr.aria-expanded]="carreraAbierta()"
+                  [attr.aria-controls]="carreraAbierta() ? 'perfil-carrera-opciones' : null"
+                  [attr.aria-activedescendant]="carreraActivaId"
+                  [attr.aria-invalid]="errorCampo('carrera') ? 'true' : null"
+                  [attr.aria-describedby]="formulario.controls.carrera.value
+                    ? (errorCampo('carrera') ? 'perfil-carrera-error' : null)
+                    : 'perfil-carrera-ayuda' + (errorCampo('carrera') ? ' perfil-carrera-error' : '')"
+                  (focus)="abrirCarreras()" (click)="abrirCarreras()" (keydown)="navegarCarreras($event)" />
+                @if (carreraAbierta()) {
+                  <ul id="perfil-carrera-opciones" role="listbox" aria-label="Carreras de Sede Alameda">
+                    @for (carrera of carrerasFiltradas; track carrera.nombre; let indice = $index) {
+                      <li [id]="opcionCarreraId(carrera)" role="option" tabindex="-1"
+                        [attr.aria-selected]="formulario.controls.carrera.value === carrera.nombre"
+                        [class.opcion-activa]="indiceCarreraActivo() === indice"
+                        (mousedown)="$event.preventDefault()" (click)="seleccionarCarrera(carrera.nombre)">
+                        <span>{{ carrera.nombre }}</span><span class="escuela">{{ carrera.escuela }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+              <p class="resultado-carreras ayuda" [class.solo-lectores]="!!formulario.controls.carrera.value && !carreraAbierta()" role="status" aria-live="polite">{{ carreraAbierta()
+                  ? (carrerasFiltradas.length ? carrerasFiltradas.length + ' carreras disponibles. Usa las flechas y Enter para seleccionar.' : 'No hay coincidencias. Ajusta la búsqueda.')
+                  : (formulario.controls.carrera.value ? 'Carrera seleccionada: ' + formulario.controls.carrera.value : '') }}</p>
+            } @else {
+            <input [id]="'perfil-' + campo.clave" [type]="campo.tipo" [formControlName]="campo.clave"
+              [readOnly]="campo.clave === 'sede'"
+              [autocomplete]="campo.autocomplete" [required]="campo.obligatorio"
+              [attr.aria-invalid]="errorCampo(campo.clave) ? 'true' : null"
+              [attr.aria-describedby]="'perfil-' + campo.clave + '-ayuda' + (errorCampo(campo.clave) ? ' perfil-' + campo.clave + '-error' : '')" />
+            }
+            @if (campo.clave !== 'carrera' || !formulario.controls.carrera.value) {
+              <p class="ayuda" [id]="'perfil-' + campo.clave + '-ayuda'">{{ campo.ayuda }}</p>
+            }
+            @if (errorCampo(campo.clave); as mensaje) {
+              <p class="error-campo" [id]="'perfil-' + campo.clave + '-error'">{{ mensaje }}</p>
+            }
+          </div>
+        }
+      </div>
+      <p id="perfil-error" class="error-general" tabindex="-1" role="alert" [hidden]="!error()">{{ error() }}</p>
+      <div class="acciones">
+        <button type="button" class="secundario" [disabled]="guardando()" (click)="cancelar()">Cancelar</button>
+        <button type="submit" [disabled]="guardando()">{{ guardando() ? 'Guardando perfil…' : error() ? 'Reintentar' : 'Guardar perfil' }}</button>
+      </div>
+    </form>
+  }
+</section>
