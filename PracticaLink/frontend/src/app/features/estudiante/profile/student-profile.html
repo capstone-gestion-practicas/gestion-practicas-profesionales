@@ -32,7 +32,9 @@
         <div><dt>Sede</dt><dd>{{ valor(ctx.perfil?.sede) }}</dd></div>
       </dl>
       @if (!ctx.perfil) {
-        <p class="student-profile__nota">Tu perfil académico aún no está completo. Puedes completarlo desde Inicio.</p>
+        <p class="student-profile__nota">Tu perfil académico aún no está completo.
+          <a class="student-profile__completar" routerLink="/estudiante/completar-perfil" [queryParams]="{ retorno: 'perfil' }">Completar perfil</a>
+        </p>
       }
     </section>
   } @else {
