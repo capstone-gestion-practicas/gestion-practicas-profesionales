@@ -60,8 +60,20 @@ const PRESENTACION_POR_TIPO: Readonly<Record<string, PresentacionNotificacion>> 
   GESTOR_REASIGNADO: { ...ESTADO, icono: 'swap-horizontal-outline', accion: null },
   // La acción de la práctica depende del espacio (gestor o docente): la resuelve la página, no esta tabla.
   PRACTICA_ASIGNADA: { ...ESTADO, icono: 'document-text-outline', accion: null },
+  // Las acciones académicas se resuelven por espacio y rol en Notificaciones.
+  // El tipo EVALUADO no incluye resultado: nunca equivale por sí solo a APROBADO.
+  INFORME_FINAL_ENTREGADO: {
+    ...ESTADO, etiqueta: 'Informe final', icono: 'document-text-outline', accion: null
+  },
+  INFORME_FINAL_EVALUADO: {
+    ...ESTADO, etiqueta: 'Evaluación del informe', icono: 'document-text-outline', accion: null
+  },
   MENSAJE_GESTOR: { ...GENERAL, icono: 'megaphone-outline', accion: null }
 };
+
+export function esAvisoAcademico(tipo: string): boolean {
+  return tipo === 'INFORME_FINAL_ENTREGADO' || tipo === 'INFORME_FINAL_EVALUADO';
+}
 
 const PRESENTACION_GENERAL: PresentacionNotificacion = {
   ...GENERAL, icono: 'notifications-outline', accion: null

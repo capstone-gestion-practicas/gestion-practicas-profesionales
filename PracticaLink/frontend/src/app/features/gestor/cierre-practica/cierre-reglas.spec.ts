@@ -8,8 +8,8 @@ import {
   mensajeErrorConsultaAcademica
 } from './cierre-reglas';
 
-/** Fecha fija local (15 de marzo de 2026, 10:00 hora del navegador): pruebas deterministas. */
-const HOY = new Date(2026, 2, 15, 10, 0, 0);
+/** Instante fijo: 15 de marzo de 2026, 10:00 de Santiago (UTC−3). */
+const HOY = new Date('2026-03-15T13:00:00Z');
 
 const contextoCon = (roles: string[], idUsuario = 1): ContextoUsuarioResponse => ({
   usuario: { id_usuario: idUsuario, nombre: 'Cuenta', apellido: 'Sintética', correo: 'cuenta@example.test' },
@@ -31,7 +31,7 @@ const aprobado = (cambios: Partial<EstadoAcademico> = {}): EstadoAcademico => ({
 });
 
 describe('cierre-reglas', () => {
-  describe('fechaTerminoCumplida (fecha local del navegador)', () => {
+  describe('fechaTerminoCumplida (día calendario de Santiago)', () => {
     it('sin fecha nunca está cumplida', () => {
       expect(fechaTerminoCumplida(null, HOY)).toBeFalse();
       expect(fechaTerminoCumplida('', HOY)).toBeFalse();
@@ -45,15 +45,80 @@ describe('cierre-reglas', () => {
 
     it('usa solo los 10 primeros caracteres y rellena mes y día con ceros', () => {
       expect(fechaTerminoCumplida('2026-03-15T23:59:59Z', HOY)).toBeTrue();
-      expect(fechaTerminoCumplida('2026-01-05', new Date(2026, 0, 5))).toBeTrue();
-      expect(fechaTerminoCumplida('2026-01-06', new Date(2026, 0, 5))).toBeFalse();
+      expect(fechaTerminoCumplida('2026-01-05', new Date('2026-01-05T03:00:00Z'))).toBeTrue();
+      expect(fechaTerminoCumplida('2026-01-06', new Date('2026-01-05T03:00:00Z'))).toBeFalse();
     });
 
-    it('documenta el riesgo conocido: decide con el día local, no con el de Chile', () => {
-      // 23:30 del día 15 en el navegador: el término del 16 aún no se cumple localmente,
-      // aunque en otra zona horaria ya pudiera ser 16. El servidor decide con America/Santiago.
-      expect(fechaTerminoCumplida('2026-03-16', new Date(2026, 2, 15, 23, 30))).toBeFalse();
-      expect(fechaTerminoCumplida('2026-03-16', new Date(2026, 2, 16, 0, 5))).toBeTrue();
+    // Solo se informa la zona del navegador de pruebas, sin datos de usuario.
+    beforeAll(() => console.info('Zona del navegador para cierre:', Intl.DateTimeFormat().resolvedOptions().timeZone));
+
+    const instantes = [
+      { zona: 'UTC', iso: '2026-03-16T01:30:00Z', cumplida: false },
+      { zona: 'Asia/Tokyo', iso: '2026-03-16T10:30:00+09:00', cumplida: false },
+      { zona: 'Europe/Madrid', iso: '2026-03-16T02:30:00+01:00', cumplida: false },
+      { zona: 'Pacific/Honolulu', iso: '2026-03-15T23:05:00-10:00', cumplida: true },
+      { zona: 'America/New_York', iso: '2026-03-16T05:05:00-04:00', cumplida: true }
+    ];
+    for (const caso of instantes) {
+      it(`resuelve el instante representado en ${caso.zona} usando el día de Santiago`, () => {
+        expect(fechaTerminoCumplida('2026-03-16', new Date(caso.iso))).toBe(caso.cumplida);
+      });
+    }
+
+    it('no consulta los getters de fecha local del navegador', () => {
+      const instante = new Date('2026-03-16T01:30:00Z');
+      spyOn(instante, 'getFullYear').and.throwError('No usar la zona local');
+      spyOn(instante, 'getMonth').and.throwError('No usar la zona local');
+      spyOn(instante, 'getDate').and.throwError('No usar la zona local');
+      expect(fechaTerminoCumplida('2026-03-16', instante)).toBeFalse();
+    });
+
+    it('no desplaza un DATE ni su prefijo histórico a UTC o Santiago', () => {
+      const anterior = new Date('2026-03-15T02:59:59Z'); // 14 de marzo, 23:59:59 en Santiago.
+      expect(fechaTerminoCumplida('2026-03-15', anterior)).toBeFalse();
+      expect(fechaTerminoCumplida('2026-03-15T00:00:00Z', anterior)).toBeFalse();
+      expect(fechaTerminoCumplida('2026-03-15T23:59:59-10:00', HOY)).toBeTrue();
+    });
+
+    const cambiosDeDia = [
+      ['verano', '2026-01-05', '2026-01-05T02:59:59Z', '2026-01-05T03:00:00Z'],
+      ['invierno', '2026-07-05', '2026-07-05T03:59:59Z', '2026-07-05T04:00:00Z'],
+      ['cambio de año', '2027-01-01', '2027-01-01T02:59:59Z', '2027-01-01T03:00:00Z'],
+      ['día bisiesto', '2028-02-29', '2028-02-29T02:59:59Z', '2028-02-29T03:00:00Z']
+    ];
+    for (const [caso, termino, antes, despues] of cambiosDeDia) {
+      it(`incluye el término desde el inicio del día de Santiago: ${caso}`, () => {
+        expect(fechaTerminoCumplida(termino, new Date(antes))).toBeFalse();
+        expect(fechaTerminoCumplida(termino, new Date(despues))).toBeTrue();
+      });
+    }
+
+    // Transiciones 2026 de la zona America/Santiago: abril repite 23:00;
+    // septiembre salta de 23:59:59 a 01:00 del día siguiente (no existe 00:00).
+    for (const instante of ['2026-04-05T02:59:59Z', '2026-04-05T03:00:00Z', '2026-04-05T03:59:59Z']) {
+      it(`no adelanta el día al finalizar el horario de verano: ${instante}`, () => {
+        const hoy = new Date(instante);
+        expect(fechaTerminoCumplida('2026-04-04', hoy)).toBeTrue();
+        expect(fechaTerminoCumplida('2026-04-05', hoy)).toBeFalse();
+      });
+    }
+    it('habilita el día siguiente tras la hora repetida de abril', () => {
+      expect(fechaTerminoCumplida('2026-04-05', new Date('2026-04-05T04:00:00Z'))).toBeTrue();
+    });
+    it('respeta el salto de hora al comenzar el horario de verano en septiembre', () => {
+      expect(fechaTerminoCumplida('2026-09-06', new Date('2026-09-06T03:59:59Z'))).toBeFalse();
+      expect(fechaTerminoCumplida('2026-09-06', new Date('2026-09-06T04:00:00Z'))).toBeTrue();
+    });
+    it('no habilita cierre si el reloj recibido no representa un instante válido', () => {
+      expect(fechaTerminoCumplida('2026-03-15', new Date('inválida'))).toBeFalse();
+    });
+    it('la fecha por defecto también usa Santiago cuando UTC ya cambió de día', () => {
+      jasmine.clock().install();
+      try {
+        jasmine.clock().mockDate(new Date('2026-03-16T01:30:00Z'));
+        expect(fechaTerminoCumplida('2026-03-15')).toBeTrue();
+        expect(fechaTerminoCumplida('2026-03-16')).toBeFalse();
+      } finally { jasmine.clock().uninstall(); }
     });
 
     it('usa la fecha actual por defecto', () => {

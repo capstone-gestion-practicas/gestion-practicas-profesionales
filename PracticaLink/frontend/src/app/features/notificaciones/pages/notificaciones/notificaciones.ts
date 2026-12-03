@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, Inject, OnInit, Optional } from '@angular/core';
+import { Component, Inject, OnDestroy, OnInit, Optional } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { filtroRetornoNotificaciones } from '../../../../core/navigation/retorno-practicas';
 import { Capacitor } from '@capacitor/core';
@@ -40,6 +41,7 @@ import {
   fechaExacta,
   fechaRelativa,
   grupoFecha,
+  esAvisoAcademico,
   perteneceASeccion,
   presentarNotificacion
 } from './presentacion-notificacion';
@@ -63,7 +65,10 @@ export interface GrupoNotificaciones {
   templateUrl: './notificaciones.html',
   styleUrls: ['./notificaciones.scss', './notificaciones-admin.scss']
 })
-export class Notificaciones implements OnInit {
+export class Notificaciones implements OnInit, OnDestroy {
+  private readonly lecturasAcademicas = new Subscription();
+  private destruido = false;
+  readonly esAvisoAcademico = esAvisoAcademico;
   notificaciones: Notificacion[] = [];
   cargando = true;
   error = '';
@@ -208,6 +213,7 @@ export class Notificaciones implements OnInit {
 
   /** Acción según el tipo: comandos de ruta de la entidad, o null si no hay entidad. */
   accionDe(notificacion: Notificacion): { etiqueta: string; comandos: unknown[] } | null {
+    if (esAvisoAcademico(notificacion.tipo)) return this.accionAcademica(notificacion);
     if (this.presentacionAdministrador) {
       return notificacion.id_practica !== null && Number.isSafeInteger(notificacion.id_practica) && notificacion.id_practica > 0
         ? { etiqueta: 'Ver práctica', comandos: ['/practicas', notificacion.id_practica] } : null;
@@ -215,6 +221,51 @@ export class Notificaciones implements OnInit {
     const accion = presentarNotificacion(notificacion.tipo).accion;
     if (!accion || notificacion.id_practica === null) return null;
     return { etiqueta: accion.etiqueta, comandos: this.rutaDeAccion(notificacion.id_practica, accion.ruta) };
+  }
+
+  private accionAcademica(notificacion: Notificacion): { etiqueta: string; comandos: unknown[] } | null {
+    const contexto = this.authStore.obtenerContextoActual();
+    const id = notificacion.id_practica;
+    if (!contexto || id === null || !Number.isSafeInteger(id) || id <= 0) return null;
+    if (this.espacio === 'docente') {
+      return contexto.roles.includes('DOCENTE')
+        ? { etiqueta: notificacion.tipo === 'INFORME_FINAL_ENTREGADO' ? 'Revisar informe' : 'Consultar evaluación',
+          comandos: ['/docente/practicas', id] } : null;
+    }
+    if (this.espacio === 'estudiante') {
+      return notificacion.tipo === 'INFORME_FINAL_EVALUADO' && contexto.roles.includes('ESTUDIANTE')
+        && contexto.practica_actual?.id_practica === id
+        ? { etiqueta: 'Revisar informe', comandos: ['/estudiante/mi-practica'] } : null;
+    }
+    if (this.presentacionAdministrador) return null;
+    if (contexto.roles.includes('GESTOR')) {
+      return notificacion.tipo === 'INFORME_FINAL_EVALUADO'
+        ? { etiqueta: 'Consultar evaluación', comandos: ['/practicas', id] } : null;
+    }
+    // Compatibilidad de /notificaciones para estudiantes sin un espacio de gestión.
+    return contexto.roles.includes('ESTUDIANTE') && notificacion.tipo === 'INFORME_FINAL_EVALUADO'
+      && contexto.practica_actual?.id_practica === id
+      ? { etiqueta: 'Revisar informe', comandos: ['/estudiante/mi-practica'] } : null;
+  }
+
+  ayudaAcademica(notificacion: Notificacion): string | null {
+    if (!esAvisoAcademico(notificacion.tipo)) return null;
+    if (notificacion.tipo === 'INFORME_FINAL_ENTREGADO') {
+      return this.espacio === 'docente'
+        ? 'Revisa el documento vigente en la práctica asignada. La entrega no implica aprobación ni cierre.'
+        : 'Aviso informativo de entrega. La entrega no implica aprobación ni cierre.';
+    }
+    if (this.espacio === 'estudiante') {
+      return this.accionAcademica(notificacion)
+        ? 'Consulta el resultado vigente. Si tiene observaciones, corrige y reenvía el informe desde Mi práctica.'
+        : 'La práctica de este aviso no está disponible en tu contexto actual.';
+    }
+    return 'Este aviso registra un resultado anterior. Consulta la evaluación vigente en el detalle; el cierre requiere verificar los requisitos actuales.';
+  }
+
+  ngOnDestroy(): void {
+    this.destruido = true;
+    this.lecturasAcademicas.unsubscribe();
   }
 
   /** La pantalla de la práctica depende del espacio desde el que se abre la notificación. */
@@ -328,6 +379,10 @@ export class Notificaciones implements OnInit {
   }
 
   abrir(notificacion: Notificacion): void {
+    if (esAvisoAcademico(notificacion.tipo)) {
+      this.abrirAcademico(notificacion);
+      return;
+    }
     if (this.presentacionAdministrador) {
       this.abrirAdministrador(notificacion);
       return;
@@ -367,6 +422,41 @@ export class Notificaciones implements OnInit {
       },
       error: () => irADestino()
     });
+  }
+
+  private abrirAcademico(notificacion: Notificacion): void {
+    const idUsuario = this.authStore.obtenerContextoActual()?.usuario.id_usuario;
+    if (!idUsuario || this.destruido || this.actualizando || this.lecturasEnCurso.has(notificacion.id_notificacion)) return;
+    const vigente = () => !this.destruido && this.authStore.obtenerContextoActual()?.usuario.id_usuario === idUsuario;
+    const navegar = () => {
+      if (!vigente()) return;
+      // Recalcular permisos y contexto tras la lectura, por si cambió la sesión o el espacio.
+      const accion = this.accionAcademica(notificacion);
+      if (!accion) return;
+      const esGestion = accion.comandos[0] === '/practicas';
+      if (esGestion) void this.router.navigate(accion.comandos, {
+        queryParams: { origen: 'notificaciones', filtro_notificaciones: this.filtro }
+      });
+      else void this.router.navigate(accion.comandos);
+    };
+    if (notificacion.fecha_leida) { navegar(); return; }
+    this.errorLectura = '';
+    this.lecturasEnCurso.add(notificacion.id_notificacion);
+    this.lecturasAcademicas.add(this.servicio.marcarLeida(notificacion.id_notificacion).subscribe({
+      next: () => {
+        this.lecturasEnCurso.delete(notificacion.id_notificacion);
+        if (!vigente()) return;
+        notificacion.fecha_leida = new Date().toISOString();
+        this.servicio.noLeidas.update(actual => Math.max(0, actual - 1));
+        navegar();
+      },
+      error: () => {
+        this.lecturasEnCurso.delete(notificacion.id_notificacion);
+        if (!vigente()) return;
+        this.errorLectura = 'No fue posible marcar la notificación como leída. Puedes volver a intentarlo.';
+        navegar();
+      }
+    }));
   }
 
   mostrarVolver(): boolean {

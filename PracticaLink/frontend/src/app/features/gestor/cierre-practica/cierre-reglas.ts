@@ -3,7 +3,7 @@ import { PracticaEstadoResumen } from '../../../core/models/practica.models';
 import { EstadoAcademico, aprobacionVigente } from '../../evaluaciones/evaluacion.service';
 
 /**
- * Reglas de presentación del cierre académico, extraídas sin cambios de GestionEstados.
+ * Reglas compartidas de presentación del cierre académico.
  *
  * Son pistas de interfaz: deciden qué se muestra, no qué se permite. La autorización y
  * todas las condiciones de cierre las valida el servidor (POST /practicas/{id}/cierre →
@@ -13,24 +13,32 @@ import { EstadoAcademico, aprobacionVigente } from '../../evaluaciones/evaluacio
 /** Datos mínimos de una práctica para evaluar si es candidata a cierre. */
 export type PracticaCandidataCierre = Pick<PracticaEstadoResumen, 'estado' | 'fecha_termino' | 'id_gestor'>;
 
-/** Fecha local del navegador en formato AAAA-MM-DD. */
-function fechaLocalIso(hoy: Date): string {
-  return [hoy.getFullYear(), hoy.getMonth() + 1, hoy.getDate()]
-    .map((parte, indice) => indice === 0 ? String(parte) : String(parte).padStart(2, '0'))
-    .join('-');
+// Reutilizar el formatter evita crearlo para cada fila. Intl aplica el horario de verano;
+// no asumir un desplazamiento UTC fijo ni el orden de los campos de una configuración regional.
+const FECHA_SANTIAGO = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Santiago', calendar: 'gregory', numberingSystem: 'latn',
+  year: 'numeric', month: '2-digit', day: '2-digit'
+});
+
+/** Día calendario de Santiago en formato AAAA-MM-DD, independiente de la zona del navegador. */
+function fechaSantiagoIso(hoy: Date): string {
+  const partes = FECHA_SANTIAGO.formatToParts(hoy);
+  const valor = (tipo: Intl.DateTimeFormatPartTypes): string =>
+    partes.find(parte => parte.type === tipo)?.value ?? '';
+  return `${valor('year').padStart(4, '0')}-${valor('month')}-${valor('day')}`;
 }
 
 /**
  * true si la fecha de término ya se cumplió (hoy incluido); false sin fecha.
  *
- * RIESGO CONOCIDO (se conserva a propósito): compara con la fecha LOCAL del navegador,
- * mientras que el servidor usa la fecha de America/Santiago. Cerca de la medianoche, o con
- * un navegador en otra zona horaria, la interfaz puede ofrecer u ocultar el cierre un día
- * antes o después; el servidor responde 409 (PRACTICA_NO_CERRABLE) si no corresponde.
+ * fecha_termino representa DATE, no un instante: comparar su día contractual sin pasarlo
+ * por Date/UTC. Se conserva el prefijo calendario si llega una representación histórica
+ * con hora. El día actual coincide con la zona usada por SQL, cuya validación sigue siendo
+ * la autoridad final; esta función solo es una pista visual.
  */
 export function fechaTerminoCumplida(fechaTermino: string | null, hoy: Date = new Date()): boolean {
-  if (!fechaTermino) return false;
-  return fechaTermino.slice(0, 10) <= fechaLocalIso(hoy);
+  if (!fechaTermino || !Number.isFinite(hoy.getTime())) return false;
+  return fechaTermino.slice(0, 10) <= fechaSantiagoIso(hoy);
 }
 
 /** Candidata a cierre: rol GESTOR, gestor responsable, EN_CURSO y término cumplido. */
