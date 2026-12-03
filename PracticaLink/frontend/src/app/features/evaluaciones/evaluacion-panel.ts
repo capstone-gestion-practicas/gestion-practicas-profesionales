@@ -16,9 +16,12 @@ export class EvaluacionPanel implements OnChanges, OnDestroy {
   @Input() estudiante = false;
   @Input() inicial: ConsultaAcademica | null = null;
   @Input() cargaExterna = false;
+  /** Solo presentación: el contenedor debe confirmar la relación con el documento vigente. */
+  @Input() contextoConfirmado = true;
   @Output() estado = new EventEmitter<ConsultaAcademica | null>();
   @Output() cambio = new EventEmitter<void>();
   @Output() ocupado = new EventEmitter<boolean>();
+  @Output() recargar = new EventEmitter<void>();
   private readonly api = inject(EvaluacionService);
   private subscriptions = new Subscription();
   private practicaAnterior: number | null = null;
@@ -41,7 +44,9 @@ export class EvaluacionPanel implements OnChanges, OnDestroy {
       this.enviando.set(false); this.ocupado.emit(false); this.mensaje.set('');
     }
     if (this.cargaExterna) {
-      this.datos.set(this.inicial);
+      this.consulta?.unsubscribe();
+      this.cargando.set(false);
+      this.datos.set(this.contextoConfirmado ? this.inicial : null);
       if (this.inicial) { this.error.set(''); this.bloqueado.set(false); }
       return;
     }
@@ -50,6 +55,9 @@ export class EvaluacionPanel implements OnChanges, OnDestroy {
   ngOnDestroy(): void { this.subscriptions.unsubscribe(); }
   cargar(): void {
     if (this.enviando()) return;
+    if (this.cargaExterna) {
+      this.datos.set(null); this.estado.emit(null); this.recargar.emit(); return;
+    }
     this.consulta?.unsubscribe();
     this.datos.set(null); this.estado.emit(null); this.error.set('');
     this.bloqueado.set(false); this.cargando.set(true);
@@ -61,12 +69,12 @@ export class EvaluacionPanel implements OnChanges, OnDestroy {
   }
   puedeIniciar(): boolean {
     const datos = this.datos();
-    return this.docente && !this.bloqueado() && !this.cargando() && !this.enviando()
+    return this.contextoConfirmado && this.docente && !this.bloqueado() && !this.cargando() && !this.enviando()
       && !!datos?.id_documento && datos.estado_informe === 'ENTREGADO'
       && !datos.evaluacion_pendiente && !datos.resultado_vigente;
   }
   puedeResolver(): boolean {
-    return this.docente && !this.bloqueado() && !this.cargando() && !this.enviando()
+    return this.contextoConfirmado && this.docente && !this.bloqueado() && !this.cargando() && !this.enviando()
       && !!this.datos()?.evaluacion_pendiente;
   }
   iniciar(): void {
@@ -102,7 +110,10 @@ export class EvaluacionPanel implements OnChanges, OnDestroy {
   private preparar(): void { this.enviando.set(true); this.ocupado.emit(true); this.error.set(''); this.mensaje.set(''); }
   private confirmada(mensaje: string): void {
     this.enviando.set(false); this.ocupado.emit(false); this.intentos.clear();
-    this.observaciones = ''; this.mensaje.set(mensaje); this.cargar(); this.cambio.emit();
+    this.observaciones = ''; this.mensaje.set(mensaje);
+    if (this.cargaExterna) { this.datos.set(null); this.estado.emit(null); }
+    else this.cargar();
+    this.cambio.emit();
   }
   private fallo(error: HttpErrorResponse): void {
     this.enviando.set(false); this.ocupado.emit(false); this.mostrarError(error);

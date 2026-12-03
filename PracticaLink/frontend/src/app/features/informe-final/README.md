@@ -17,6 +17,19 @@ nombres remotos, URLs de Storage o enlaces públicos. Los errores 413/415/422/42
 mantienen estados y reintentos; el mensaje conocido de Storage PDF-only explica la
 indisponibilidad DOCX sin mostrar detalles internos arbitrarios.
 
+Las consultas del informe y de evaluación tienen cargas, errores y reintentos
+independientes. Un fallo académico conserva el documento y permite descargarlo,
+pero bloquea entrega y evaluación. Sin documento confirmado, la evaluación recibida
+se conserva para recuperación y no se presenta como una aprobación vigente.
+La relación se comprueba por práctica, documento, versión y estado; las verificaciones
+SQL de identidad, hash, asignación y cierre continúan siendo la autoridad final.
+
+En carga externa, EvaluacionPanel delega la lectura al contenedor y conserva sus
+borradores y claves. Tras una escritura académica confirmada se refrescan ambas
+lecturas una vez. Las consultas canceladas o de otra práctica/cuenta no actualizan
+el estado. No se reintentan escrituras automáticamente. El cierre conserva su
+consulta académica independiente; esta recuperación no modifica sus condiciones.
+
 Validación Fase 5.1: suite Angular completa 633/633 aprobadas; build de producción
 correcto con 11 advertencias de presupuesto. No se instalaron dependencias.
 Comandos de reproducción desde frontend con dependencias locales:
