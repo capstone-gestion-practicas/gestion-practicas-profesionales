@@ -4,7 +4,20 @@ Este archivo entrega contexto técnico y funcional a desarrolladores y asistente
 
 ## Propósito
 
-El backend de PracticaLink expone una API modular para autenticación, prácticas, revisiones, seguimientos, incidencias, notificaciones y el portal laboral. FastAPI centraliza las rutas y los módulos organizan esquemas y servicios por responsabilidad. La persistencia usa PostgreSQL alojado en Supabase.
+El backend de PracticaLink expone una API modular para autenticación, prácticas, revisiones, seguimientos, incidencias y notificaciones. FastAPI centraliza las rutas y los módulos organizan esquemas y servicios por responsabilidad. La persistencia usa PostgreSQL alojado en Supabase.
+
+## Seguridad del cambio genérico de estado
+
+`PATCH /practicas/{id}/estado/actualizacion` rechaza con 409 los destinos
+`APROBADA`, `OBSERVADA` y `RECHAZADA`; requieren el flujo formal de revisión
+del GESTOR (`PATCH /revisiones/solicitudes/{id}`). La misma restricción se añade
+a `fn_actualizar_estado_practica` mediante la migración
+`20261113100000_bloquear_revision_estado_generico.sql` (requiere aplicación separada).
+Se conservan los destinos genéricos `REGISTRADA`/`EN_REVISION` y las reglas
+existentes de autorización; no se redefine aquí su contrato. Inicio, evaluación,
+cierre, asignaciones y consultas mantienen sus flujos específicos.
+El escenario `tests/integration/seguridad_transiciones_revision.sql` es solo para
+laboratorio desechable; los tests con mocks no acreditan su ejecución en PostgreSQL.
 
 ## Tecnologías y reglas generales
 
@@ -74,8 +87,6 @@ Ejecución local desde `PracticaLink/backend`:
 - `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`
 - `CHILE_RUT_EMPRESA_API_KEY`
 - `CHILE_RUT_EMPRESA_API_URL`
-- `OPENFACTURA_API_KEY` (opcional; proveedor de respaldo para consulta de RUT)
-- `OPENFACTURA_API_URL` (opcional; por defecto `https://api.haulmer.com`)
 
 El archivo `.env` es local y está ignorado por Git. La plantilla pública es `PracticaLink/backend/.env.template`.
 
@@ -301,8 +312,6 @@ Entre las tablas base se encuentran:
 La consulta `GET /empresas/consulta/{rut}` implementa una estrategia cache-aside:
 usa registros con menos de 30 días, consulta Chile RUT Empresa cuando no existen
 o están vencidos y conserva datos antiguos como respaldo si el proveedor falla.
-Se permite a `ESTUDIANTE`, `GESTOR`, `EMPRESA` y `ADMINISTRADOR`; las ofertas
-laborales usan esta consulta para validar el RUT y mostrar datos de la empresa.
 
 Las funciones de autenticación, contexto, perfil, registro y revisión están
 versionadas en `scripts/BD/schema.sql`.
@@ -515,7 +524,11 @@ El valor ISO de la API permanece sin cambios. No modifica `/auth/context` ni las
 
 `GET /practicas` permite a GESTOR y ADMINISTRADOR consultar prácticas de
 cualquier estado, incluidas las históricas y finales. No modifica EP03 ni
-`GET /practicas/me`.
+`GET /practicas/me`. Desde EP07 (Corrección 2B.1), ADMINISTRADOR activo conserva el
+listado global y un GESTOR activo solo recibe prácticas con su `id_gestor`
+(identidad desde el JWT; el cliente no envía `id_gestor`). El filtro se aplica en el
+mismo `WHERE` antes de `LIMIT/OFFSET`, por lo que `hay_mas` refleja el conjunto
+autorizado. No existe campo `total` en el contrato.
 
 Parámetros: `rut` opcional, `limit` (1–100, por defecto 50) y `offset`
 (>= 0, por defecto 0). El RUT debe tener 7–8 dígitos, guion y verificador
@@ -546,7 +559,11 @@ peticiones. Las pruebas con mocks no acreditan rendimiento o ejecución SQL real
 ### EP04 / HU04.1: detalle general de gestión
 
 `GET /practicas/{id_practica}` permite consultar una práctica seleccionada en
-cualquier estado, incluidas históricas y finales, a GESTOR y ADMINISTRADOR.
+cualquier estado, incluidas históricas y finales, a ADMINISTRADOR (global) y a GESTOR
+solo si la práctica tiene su `id_gestor` (EP07, Corrección 2B.1). Un GESTOR que consulta
+una práctica ajena o sin gestor recibe `403` sin datos; una práctica inexistente sigue
+en `404`. Esta distinción permite a un gestor confirmar la existencia de un ID ajeno:
+es una decisión de contrato pendiente de revisión, no un defecto cerrado.
 La ruta dinámica se registra después de `/practicas/me`, cuyo contrato no cambia.
 Usa `PracticaDetalleGestionResponse`, independiente del detalle del estudiante.
 
@@ -570,8 +587,9 @@ con mocks no validan la ejecución SQL ni la consistencia de datos reales.
 
 ### EP04 / HU04.3: historial de estados para gestión
 
-`GET /practicas/{id_practica}/historial` permite lectura a GESTOR y ADMINISTRADOR;
-ESTUDIANTE recibe 403. No cambia permisos ni contratos de otros endpoints.
+`GET /practicas/{id_practica}/historial` permite lectura a ADMINISTRADOR (global) y a
+GESTOR solo de prácticas asignadas (EP07, Corrección 2B.2: práctica ajena o sin gestor
+→ 403; inexistente → 404). ESTUDIANTE recibe 403. No cambia contratos de otros endpoints.
 El identificador debe estar entre 1 y 9223372036854775807. Acepta limit de 1 a
 100 (50 predeterminado), y offset >= 0 (0 predeterminado). Entradas inválidas:
 422. Práctica inexistente: 404, "La práctica no existe". Práctica existente sin
@@ -599,10 +617,15 @@ pueden contener información sensible preexistente; no deben registrarse en logs
 
 ### EP05 / HU013: registro de seguimientos WEB
 
-`POST /practicas/{id_practica}/seguimientos` está organizado en
-`app/seguimientos/{routes,schemas,service}.py`. Autoriza GESTOR y ADMINISTRADOR
-mediante el JWT y el contexto existente, cuya función SQL filtra usuarios y
-roles activos. Comprueba que el usuario del contexto coincide con el JWT.
+`POST /practicas/{id_practica}/seguimientos` es el **único** handler público, en
+`app/seguimientos/routes.py` (EP07 Corrección 4A: los handlers equivalentes de
+`app/practicas/routes.py` se retiraron). Autoriza a ADMINISTRADOR (global) y a GESTOR solo
+de prácticas asignadas (EP07 2B.2 portada a EP05): la regla vive en
+`seguimientos_privados.fn_registrar_seguimiento` (migración
+`20261103140000_ep07_unificar_seguimientos_ep05.sql`), que bloquea la práctica con
+`FOR UPDATE`, distingue inexistente (404) de no autorizada (403) y exige estado EN_CURSO.
+Rechazo: sin escritura. El contexto de roles proviene de `fn_contexto_usuario`, filtrado
+por usuario y roles activos, y comprueba que coincide con el JWT.
 La función de escritura revalida actividad y roles bajo bloqueo.
 
 El cuerpo admite exclusivamente `fecha` (YYYY-MM-DD, no futura según
@@ -649,10 +672,11 @@ actualmente HU013 y HU014 están integradas en Angular. No se migran demostracio
 
 ### EP05 / HU014: consulta HTTP del historial de seguimientos
 
-`GET /practicas/{id_practica}/seguimientos?limit=50&offset=0` amplía el módulo
-seguimientos. JWT y contexto deben coincidir; usuario activo GESTOR o ADMINISTRADOR
-accede a todas las prácticas según el PMV, incluidas finalizadas. SQL revalida
-actividad y roles. ESTUDIANTE queda excluido. Solo admite query limit/offset,
+`GET /practicas/{id_practica}/seguimientos?limit=50&offset=0` es el único handler público
+(EP07 Corrección 4A). JWT y contexto deben coincidir; ADMINISTRADOR accede a todas las
+prácticas; GESTOR solo a las asignadas (403 si no lo está; 404 si la práctica no existe).
+La paginación ocurre en SQL sobre el conjunto autorizado (`fn_consultar_seguimientos`).
+SQL revalida actividad y roles. ESTUDIANTE queda excluido. Solo admite query limit/offset,
 no identidad externa. No modifica la dependencia ni el POST HU013.
 
 La respuesta 200 contiene id_practica, items, limit, offset, hay_mas. Cada item:
@@ -687,15 +711,158 @@ Las referencias anteriores a integración pendiente corresponden a etapas histó
 
 ### EP05: operación vigente y límites
 
-El orden de aplicación es ep05-01, ep05-02, ep05-03, ep05-04 y ep05-05, según
-[DOCUMENTACION_INSTALACION.md](../../../DOCUMENTACION_INSTALACION.md). Esa guía
-identifica los ejecutores separados, la comprobación de privilegios efectivos y
-los riesgos de aplicación parcial/bloqueos. Sin URL específica, el endpoint afectado
+La infraestructura EP05 se aplica mediante la migración versionada
+`20261103140000_ep07_unificar_seguimientos_ep05.sql` (no mediante los scripts manuales
+`ep05-*`), según [DOCUMENTACION_INSTALACION.md](../../../DOCUMENTACION_INSTALACION.md).
+Esa guía identifica los ejecutores separados, la comprobación de privilegios efectivos
+y los riesgos de aplicación parcial/bloqueos. Sin URL específica, el endpoint afectado
 responde 503; no utiliza otra conexión. Las pruebas locales no validan migraciones
 ni privilegios del despliegue. Permanecen sin idempotencia las escrituras con respuesta
 HTTP perdida; offset puede desplazarse por inserciones y los BIGINT representados
 como number en JavaScript pierden precisión fuera del rango seguro ±(2^53−1).
 
+
+### EP06 / HU015: registro HTTP de incidencias
+
+`POST /practicas/{id_practica}/incidencias`, módulo `app/incidencias/`.
+Recibe exclusivamente `tipo` (ABANDONO, PROBLEMA_CENTRO, SALUD u OTRO) y
+`descripcion` (contenido obligatorio, hasta 2000 caracteres, espacios conservados).
+Rechaza campos adicionales y parámetros query. Identificador de práctica positivo BIGINT.
+Autor exclusivamente del JWT validado, contrastado con el contexto persistido:
+GESTOR/ADMINISTRADOR activos, sin asignaciones territoriales en este PMV.
+PostgreSQL revalida usuario, rol, tipo activo y práctica EN_CURSO bajo bloqueo.
+
+Requiere `INCIDENCIAS_DATABASE_URL`, login exclusivo que herede únicamente
+`pl_ep06_executor`, sin privilegios directos ni membresía en `pl_ep06_owner`.
+No puede reutilizar el usuario principal ni los configurados para EP04/HU013/HU014.
+Inicialización perezosa, sin fallback; configuración ausente/inválida o conexión
+indisponible devuelve 503. Validar la URL no acredita los privilegios efectivos:
+el aprovisionamiento y su auditoría se realizan separadamente en un entorno autorizado.
+No se crean permisos ni logins desde FastAPI.
+
+Invoca solamente `incidencias_privadas.fn_registrar_incidencia(bigint,bigint,text,text)`.
+Valida el JSONB y correspondencia de práctica/autor/tipo/descripción antes del commit.
+Devuelve 201 después de confirmar: id_incidencia, id_practica, id_usuario, tipo,
+descripcion, estado PENDIENTE y fecha con zona horaria asignada por PostgreSQL.
+La fecha se muestra posteriormente en America/Santiago; no se acepta desde el cliente.
+La incidencia y su historial inicial se insertan atómicamente en SQL.
+
+Errores: autenticación existente; 403 autorización; 404 práctica inexistente;
+409 práctica no EN_CURSO o conflicto concurrente; 422 entrada inválida;
+503 indisponibilidad; 500 fallo inesperado. No se exponen mensajes SQL ni
+parámetros. Se intenta rollback, preservando el error original. No se reintenta
+la escritura, incluso si falla el commit y su resultado es incierto.
+No hay idempotencia ni integración Angular EP06 en este incremento.
+
+Orden SQL previo: EP04, EP05-01 a EP05-05, EP06-01 a EP06-03; ver
+`tests/integration/HU015_PERSISTENCIA.md` y `tests/integration/HU015_HTTP.md`.
+Los scripts validados no se modifican en esta implementación backend.
+
+### EP06 / HU015: consulta HTTP de incidencias
+
+`GET /practicas/{id_practica}/incidencias?limit=50&offset=0` reutiliza
+`app/incidencias/` y la conexión `INCIDENCIAS_DATABASE_URL`. Requiere EP06-04
+además de los tres scripts de registro. No amplía permisos ni ejecuta migraciones.
+
+GESTOR/ADMINISTRADOR activos se autorizan mediante JWT y contexto confiable antes
+de consultar; PostgreSQL repite la autorización. Identidad nunca desde query/body.
+Parámetros: id positivo BIGINT, limit 1–100 (50), offset 0–BIGINT máximo (0).
+Solo se admiten parámetros query limit y offset. POST conserva su contrato cerrado.
+
+El servicio activa SET TRANSACTION READ ONLY en una sesión nueva antes de llamar
+exclusivamente a fn_consultar_incidencias con parámetros vinculados. No hace commit,
+no reintenta ni utiliza fallback; el cierre de sesión revierte la transacción y
+restablece el uso normal del pool para POST. El login mantiene EXECUTE de alta y
+consulta, pero no SELECT directo: read-only se aplica a la transacción GET, no a
+la conexión global. Los permisos reales requieren auditoría en despliegue.
+
+Respuesta: id_practica, items, limit, offset, hay_mas. Cada item conserva
+id_incidencia, id_practica, id_usuario, tipo nullable, descripcion sin límite de
+creación, estado libre, fecha, sin_tipo_registrado, fecha_resolucion nullable y
+resolucion nullable (id_historial, id_usuario, fecha, comentario nullable).
+Los esquemas históricos son independientes del alta. No inventan tipos ni datos
+de resolución, no traducen estados antiguos ni excluyen prácticas finalizadas.
+Se conservan timestamps con zona y los literales PostgreSQL infinity/-infinity.
+El servicio comprueba práctica/paginación y la práctica de cada item antes de
+responder. Conserva el orden SQL fecha DESC,id_incidencia DESC y hay_mas.
+Offset no garantiza estabilidad entre páginas ante inserciones concurrentes.
+
+Errores SQL de negocio: USUARIO_NO_AUTORIZADO→403, PRACTICA_NO_ENCONTRADA→404,
+PAGINACION_INVALIDA→422. Conexión requerida ausente/indisponible→503;
+JSON inesperado, SQL desconocido u otro fallo→500 genérico. Autenticación conserva
+su comportamiento existente. Rollback se intenta sin sustituir el error original.
+Una colección vacía solo representa una consulta exitosa, nunca un error.
+
+Ver tests/integration/HU015_HTTP.md para reproducción del GET y regresión POST,
+EP04 y EP05. Esta referencia corresponde al cierre de la etapa backend de HU015;
+la integración Angular y su validación E2E fueron completadas posteriormente.
+
+### EP06 / HU016: gestión HTTP de estados e historial (vigente)
+
+HU015 ya cuenta con integración Angular y E2E local; las referencias anteriores
+a Angular pendiente describen cierres de etapas previas.
+
+Integración con develop (merge 4819a5f): el router legado conserva solo
+GET /incidencias (consulta). Se retiraron del API público POST
+/practicas/{id}/incidencias (legado, sustituido por el contrato EP06) y
+PATCH /incidencias/{id}/estado (cambio de estado sin historial HU016). El
+handler y su schema/servicio legado permanecen en el código sin registrar;
+`fn_actualizar_estado_incidencia` no se modificó en SQL.
+
+El listado global usa `EstadoIncidenciaLectura` en `IncidenciaResponse.estado`:
+admite ABIERTA, EN_REVISION, RESUELTA y CERRADA (históricos), además de PENDIENTE
+y EN_ATENCION (modernos), sin traducir valores ni aceptar estados arbitrarios.
+El tipo legado de escritura `EstadoIncidencia` conserva sus cuatro valores;
+el alta moderna sigue devolviendo PENDIENTE y la gestión moderna mantiene sus
+transiciones propias. Esta compatibilidad de lectura no cambia SQL ni permisos.
+
+Se incorporan PATCH /practicas/{id_practica}/incidencias/{id_incidencia}/estado
+y GET /practicas/{id_practica}/incidencias/{id_incidencia}/historial.
+Reutilizan app/incidencias y la conexión restringida INCIDENCIAS_DATABASE_URL,
+sin fallback. Requieren EP06-05/06/07; no aplican migraciones automáticamente.
+
+PATCH recibe estado_esperado, estado_nuevo y comentario opcional, sin campos extra.
+Comentario normalizado con espacios de borde U+0020, máximo 2000 caracteres;
+RESUELTA exige contenido. Autor exclusivamente JWT/contexto, roles activos
+GESTOR/ADMINISTRADOR; PostgreSQL repite autorización y controla la cadena,
+asociación, estado esperado y transiciones. Permite incidencias modernas de
+prácticas finalizadas; históricos incompatibles permanecen solo lectura.
+Valida resultado antes del commit y solo entonces devuelve 200. Rollback ante
+errores; sin reintentos. Conflictos SQL/estado/historial devuelven 409.
+
+GET limita 1..100 (default 50), offset >=0 y conserva id_historial DESC.
+Transacción READ ONLY, sin commit. Conserva estados textuales, comentario/origen
+null, comentarios extensos y fechas históricas; no inventa eventos.
+Respuesta: id_practica, id_incidencia, items, limit, offset, hay_mas.
+Cada evento expone id_historial, id_usuario, estado_anterior, estado_nuevo,
+fecha y comentario. No se agregan datos personales.
+
+Ver tests/integration/HU016_HTTP.md para contratos, errores, ejemplos,
+reproducción, resultados y límites. Validación de la etapa backend: backend
+304/304 con mocks, SQL PostgreSQL 84/84 y HTTP + PostgreSQL 35/35 en Docker
+exclusivo. La integración Angular de HU016 fue completada posteriormente y el
+flujo E2E real quedó validado 91/91.
+
+### EP06 / HU017: resumen HTTP de prácticas con incidencias pendientes (vigente)
+
+GET /practicas/con-incidencias-pendientes?limit=50&offset=0 devuelve prácticas con al
+menos una incidencia `PENDIENTE` o `EN_ATENCION` (corrección DEFECTO-001, EP06-09),
+con `pendientes`, `en_atencion` (contadores independientes), `fecha_pendiente_antigua`
+(null si `pendientes = 0`), `limit`, `offset` y `hay_mas`. Orden: primero las prácticas
+con pendientes por fecha ascendente; después las solo EN_ATENCION; desempate por
+id_practica. Una fila con ambos contadores en 0 se rechaza como incoherente.
+Usa `fn_resumen_incidencias_pendientes` mediante
+la conexión restringida INCIDENCIAS_DATABASE_URL, sin fallback; la conexión principal
+solo valida roles. Solo GESTOR y ADMINISTRADOR activos; ESTUDIANTE e inactivos 403.
+Transacción READ ONLY, una sola llamada, sin commit ni reintentos. Históricos
+(ABIERTA, EN_REVISION, CERRADA) no cuentan como pendientes.
+
+`app/main.py` incluye `incidencias_router` antes que `practicas_router`: sin ese orden,
+`GET /practicas/{id_practica}` capturaba la ruta nueva y respondía 422.
+
+Ver tests/integration/HU017_HTTP.md para contrato, errores, enrutamiento y pruebas.
+Validación tras DEFECTO-001: backend unitario 331/331; HTTP + PostgreSQL 44/44 y SQL
+101/101 con regresiones en Docker exclusivo; E2E real 84/84 (HU017_E2E.md).
 ### EP07: asignación, cierre manual y recordatorio
 
 El frontend QA se publica como sitio estático de Render mediante el Blueprint
@@ -724,27 +891,77 @@ genérico de estado no puede finalizar una práctica. Los cierres registran resu
 APROBADA; el esquema existente también admite REPROBADA y ANULADA, pero este flujo
 no ofrece selección de resultado.
 
-El recordatorio se genera una sola vez cuando han transcurrido 24 horas desde la
-fecha de término, mientras la práctica siga EN_CURSO. Se guarda en la bandeja de
-notificaciones del gestor asignado y de los administradores activos y se intenta
-enviar push con el servicio FCM existente. Para el despliegue previsto en Render,
-crear un **Cron Job** separado con programación `*/15 * * * *`, URL base del
-backend en `API_BASE_URL` y `EP07_REMINDER_TASK_TOKEN` como variable secreta.
-Render interpreta la expresión de cron en UTC.
-Comando del job:
+Comportamiento verificado (EP07 Corrección 6A, migración
+`20261103150000_ep07_corregir_recordatorios_cierre.sql`): la práctica es candidata
+si está EN_CURSO y ya comenzó el día siguiente a `fecha_termino` en `America/Santiago`
+(00:00 locales; función `fn_ep07_recordatorio_habilitado`). `fecha_termino` es fecha de
+calendario: la regla no depende de la zona horaria de la sesión PostgreSQL ni del
+servidor, y respeta el horario de verano e invierno de Chile. Destinatarios: el gestor asignado solo si está activo y tiene rol GESTOR activo;
+todos los ADMINISTRADORES activos, también cuando la práctica no tiene gestor. Un
+usuario inactivo no recibe. Idempotencia en PostgreSQL: la PK de
+`recordatorio_cierre_practica` reclama la práctica dentro de la transacción. Si no
+hay ningún destinatario, el reclamo se libera y una ejecución posterior lo entrega.
+La notificación se persiste y se confirma antes del envío push, que va fuera de la
+transacción; un fallo de FCM se contiene y no revierte ni duplica registros.
+Umbral comprobado: con `fecha_termino` 2026-06-30 la habilitación ocurre en
+2026-07-01 00:00 de Santiago (04:00 UTC) con independencia de la sesión UTC o
+`America/Santiago`; la prueba cubre medianoche exacta, justo antes, cambios de horario
+de Chile y que el resultado no varía con la sesión. El disparo lo realiza un job externo aún no configurado (Corrección 6B). No
+se desplegó en Supabase real. **Operación del recordatorio (EP07 Corrección 6B).** Propósito: procesar los
+recordatorios automáticos de cierre. Frecuencia objetivo: **cada hora** (`0 * * * *`).
+La regla funcional se calcula en `America/Santiago` dentro de PostgreSQL, así que el
+scheduler puede operar en UTC; la idempotencia en base evita duplicados si una
+ejecución se repite.
+
+Plataforma: el repositorio versiona solo el frontend QA en `render.yaml`. La
+documentación indica Render para el backend QA (`practicalink-api-qa`), pero ese
+servicio no está versionado en el repositorio. Por eso el scheduler es una
+**configuración manual pendiente** en el dashboard de la plataforma; no existe
+infraestructura versionada para crearlo. Producción no está determinada en el
+repositorio.
+
+Configuración manual requerida (no contiene secretos):
+- Crear un Cron Job separado, programado `0 * * * *`.
+- Variable `API_BASE_URL`: URL HTTPS del backend desplegado.
+- Variable secreta `EP07_REMINDER_TASK_TOKEN`: valor cargado en la plataforma, nunca
+  en el repositorio, en URLs, en logs ni en la documentación.
+
+Comando del job (sin `--verbose` para no imprimir cabeceras; `--no-progress-meter`
+evita ruido, y el cuerpo de respuesta, que solo contiene el conteo, queda visible):
 
 ```sh
-curl --fail --silent --show-error --request POST \
+curl --fail --show-error --no-progress-meter --request POST \
   "$API_BASE_URL/practicas/tareas/recordatorios-cierre" \
   --header "X-Task-Token: $EP07_REMINDER_TASK_TOKEN"
 ```
 
-El endpoint valida el secreto con comparación constante. Sin configuración
-devuelve 503 y ante fallo HTTP el job debe finalizar con error. No hay un
-servicio Render configurado desde el repositorio: crear el Cron Job y cargar
-ambas variables sigue siendo una operación de despliegue pendiente. La llamada
-es idempotente por práctica. La ejecución periódica, la migración y el envío real
-de push no se verifican en pruebas unitarias.
+Contrato verificado: POST sin body; cabecera `X-Task-Token`, comparada con
+`hmac.compare_digest`. Respuestas: 2xx con `{"practicas_notificadas": N}` (N = 0 si no
+hay candidatas, sin push); 403 si el token falta o no coincide; 503 si el backend no
+tiene token configurado; 5xx si falla la transacción (no hay commit); timeout o DNS:
+sin confirmación. Ante cualquier respuesta distinta de 2xx el job termina con error y
+se reintenta en la siguiente hora; el reintento no duplica registros ni notificaciones.
+No hay reintentos automáticos en el backend ni se documentan reintentos nativos de la
+plataforma, porque no están configurados en el repositorio.
+
+Observabilidad: el endpoint no escribe logs propios del flujo. El job registra el
+código de salida y el cuerpo con el conteo. Brecha conocida y propuesta sin aplicar:
+añadir un `logger.info` con el conteo en el endpoint, para verlo también en los logs
+del servidor sin depender del job. Solo afecta al servicio de logging y no expone
+secretos.
+
+FCM: la notificación se persiste y se confirma antes del envío push, que va fuera de
+la transacción. Un fallo de FCM se contiene por dispositivo y no revierte ni duplica
+registros. No hay reintentos de push: deuda operativa abierta.
+
+Disponibilidad: no está verificado si el servicio backend entra en reposo o escala a
+cero en la plataforma, porque su plan no está versionado. No se implementa keep-alive.
+
+Verificado en pruebas: `tests/test_ep07_recordatorios.py` (503, 403, commit antes del
+push, error de base sin commit, contención de FCM y caso sin candidatas) y
+`tests/integration/ep07_recordatorios_cierre.sql`. No se verificó la ejecución
+periódica real ni el envío push real. No se desplegó en Supabase real y el Cron Job
+no se ha creado.
 
 El inicio `PATCH /practicas/{id_practica}/estado` requiere ahora un gestor activo
 asignado. Un GESTOR solo puede iniciar las prácticas asignadas a su usuario;
@@ -754,55 +971,63 @@ la sesión restringida y devuelve 409 si falta la asignación. El bootstrap EP04
 también necesita permiso de lectura de la columna `practica.id_gestor`. El cambio
 genérico de estado no permite iniciar EN_CURSO y no puede eludir ese flujo.
 
-## Portal laboral
+EP07 Corrección 3: la función `practicas_privadas.fn_iniciar_practica` y su bootstrap
+de permisos EP04 están versionados en
+`supabase/migrations/20261103130000_ep07_versionar_inicio_practica.sql`, que reproduce
+`scripts/BD/fixes/ep04-01-permisos-iniciar-practica.sql` y
+`scripts/BD/fixes/ep04-fn-iniciar-practica.sql`. Ambos scripts manuales quedan como
+históricos y no se aplican. La función es `SECURITY DEFINER` con propietario
+`pl_ep04_owner` (NOLOGIN), `search_path = pg_catalog, pg_temp`, EXECUTE solo para
+`pl_ep04_executor`, sin acceso a PUBLIC. Reglas: sin gestor activo asignado (también
+para ADMINISTRADOR) → `GESTOR_NO_ASIGNADO` (409); GESTOR distinto → `USUARIO_NO_AUTORIZADO`
+(403); la práctica se bloquea con `FOR UPDATE` antes de decidir. El login ejecutor
+se provisiona fuera de las migraciones. Esta versión no está desplegada en Supabase real.
 
-El módulo `app/laboral` expone las operaciones laborales; las rutas validan roles,
-los servicios llaman funciones PostgreSQL con el identificador autenticado y las
-funciones limitan las prácticas, ofertas y postulaciones al estudiante, RUT o
-rol de gestión que corresponda. El rol `EMPRESA` es exclusivo y sus cuentas se
-crean desde la gestión administrativa de usuarios con un RUT único.
+### EP07 · Corrección 2B.2: accesos laterales a la práctica
 
-Las solicitudes de cuenta empresarial son públicas y no crean usuarios al
-recibirse. `POST /laboral/solicitudes-empresa` valida los datos, normaliza el RUT
-y guarda la contraseña únicamente como hash mientras está pendiente. Al
-resolverla, una función PostgreSQL verifica al administrador, crea de manera
-atómica el usuario activo, el rol `EMPRESA`, la asociación al RUT y el registro
-empresarial si aún no existe; luego elimina el hash de la solicitud. El rechazo
-también elimina el hash. No existe envío automático de correo de resultado.
-`GET /laboral/solicitudes-empresa/consulta/{rut}` permite buscar los datos del
-RUT para el formulario, sin requerir sesión; si la fuente no encuentra el RUT o
-no está disponible, el solicitante puede ingresar la razón social manualmente.
+Política aplicada por ámbito. Las prácticas de gestión (historial y seguimientos)
+usan la regla de gestor asignado; las incidencias conservan la política transversal
+aprobada en EP06 y no dependen de `id_gestor`.
 
-Endpoints principales:
+| Ámbito | ADMINISTRADOR activo | GESTOR activo | ESTUDIANTE / sin rol / inactivo |
+|---|---|---|---|
+| Historial general `GET /practicas/{id}/historial` | global | solo asignada (ajena o sin gestor: 403) | 403 (ruta) |
+| Historial de estados `GET /practicas/{id}/historial-estados` | global | solo asignada | propietario: permitido (SQL); ajeno: 404 |
+| Estado actual `GET /practicas/{id}/estado` (EP07 2B.3) | global | solo asignada (ajena o sin gestor: 403; inexistente: 404) | propietario: permitido (SQL); ajeno: 404 |
+| Seguimientos `GET` y `POST /practicas/{id}/seguimientos` | global | solo asignada (ajena o sin gestor: 403 sin escritura; inexistente: 404) | 403 (ruta) |
+| Incidencias EP06 (`/practicas/{id}/incidencias*`, `con-incidencias-pendientes`, `GET /incidencias`) | transversal | transversal (sin `id_gestor`) | 403 |
 
-| Método y ruta | Roles | Operación |
-| --- | --- | --- |
-| `GET /laboral/solicitudes-empresa/consulta/{rut}` | Público | Consulta los datos tributarios para el formulario |
-| `POST /laboral/solicitudes-empresa` | Público | Registra una solicitud pendiente, sin crear una cuenta |
-| `GET /laboral/solicitudes-empresa` | `ADMINISTRADOR` | Lista solicitudes y estados |
-| `PATCH /laboral/solicitudes-empresa/{id}` | `ADMINISTRADOR` | Aprueba y crea la cuenta, o rechaza la solicitud |
-| `GET /laboral/empresa/cuenta` | `EMPRESA` | Obtiene el RUT de la cuenta autenticada para mostrar la empresa vinculada |
-| `GET /laboral/practicas` | `EMPRESA` | Consulta de prácticas asociadas al RUT empresarial, en solo lectura |
-| `GET /laboral/ofertas` | `ESTUDIANTE` | Catálogo de ofertas publicadas |
-| `GET /laboral/postulaciones/mias` | `ESTUDIANTE` | Postulaciones propias |
-| `POST /laboral/ofertas`, `PUT /laboral/ofertas/{id}` | `EMPRESA`, `GESTOR`, `ADMINISTRADOR` | Crear o actualizar ofertas |
-| `GET /laboral/ofertas/gestion` | `EMPRESA`, `GESTOR`, `ADMINISTRADOR` | Listar ofertas propias o de gestión |
-| `POST /laboral/ofertas/{id}/postulaciones` | `ESTUDIANTE` | Enviar una postulación |
-| `GET /laboral/ofertas/{id}/postulaciones`, `PATCH /laboral/postulaciones/{id}` | `EMPRESA`, `GESTOR`, `ADMINISTRADOR` | Revisar postulaciones y actualizar su estado |
-| `GET /laboral/postulaciones/{id}/historial` | `ESTUDIANTE`, `EMPRESA`, `GESTOR`, `ADMINISTRADOR` | Leer historial sujeto a autorización por usuario/RUT/rol |
+- `fn_puede_gestionar_practica(id_practica, id_usuario)` (migración
+  `20261103120000_ep07_autorizacion_seguimientos.sql`) es la regla única para
+  seguimientos y para el historial de estados. Devuelve verdadero para ADMINISTRADOR
+  activo, o para GESTOR activo asignado.
+- `fn_registrar_seguimiento` aplica la regla dentro de su transacción, con
+  `FOR SHARE` sobre la práctica para serializar con la reasignación. Primero comprueba
+  existencia (`PRACTICA_NO_ENCONTRADA` → 404) y luego autorización
+  (`USUARIO_NO_AUTORIZADO` → 403). Ninguna escritura ocurre antes de ambas. Ambos
+  errores se traducen sin `commit`. Un código no
+  reconocido también se rechaza sin `commit` (500).
+- `fn_listar_seguimientos` no cambió de firma. La capa FastAPI aplica la misma regla
+  antes de listar.
+- Incidencias: sin cambios en SQL ni en rutas. Las pruebas de regresión EP06 viven en
+  `tests/test_ep07_accesos_laterales.py` (I-A a I-G).
 
-En la creación de ofertas, el backend valida el formato y dígito verificador
-del RUT. El frontend consulta los datos tributarios con
-`GET /empresas/consulta/{rut}` antes de habilitar el guardado. Para la ubicación,
-el navegador consulta Photon con datos de OpenStreetMap para sugerir calles;
-esta búsqueda ocurre directamente desde el frontend y el campo admite ingreso
-manual cuando el proveedor no está disponible.
+Colisión de seguimientos (resuelta en EP07 Corrección 4A): antes, `POST` y `GET
+/practicas/{id}/seguimientos` estaban declarados en `practicas/routes.py` y en
+`seguimientos/routes.py`. El router `seguimientos` (contrato EP05, HU013/HU014) queda como
+único registro público; el handler de `practicas` se retiró, junto con los módulos
+`app/services/seguimiento_service.py` y `app/schemas/seguimiento.py` que solo él usaba.
+Angular migró a ese contrato. Las funciones públicas legacy
+`public.fn_registrar_seguimiento` y `public.fn_listar_seguimientos` (migración
+`20261028010000`) quedan sin consumidores; no se eliminan (SQL versionado). La función
+de registro legacy no informa `tipo` y falla por la restricción EP05, por diseño.
+Los scripts manuales `scripts/BD/fixes/ep05-*.sql` quedan como históricos.
 
-La migración `supabase/migrations/20261102180000_portal_laboral.sql`, posterior
-a `20261102170000_ep07_cierre_asignaciones.sql`, crea las
-tablas, restricciones, RLS y funciones `fn_laboral_*`, y actualiza las funciones
-administrativas para incluir el RUT de la cuenta. Debe validarse y aplicarse en
-el entorno PostgreSQL autorizado antes del despliegue del backend. No se aplica
-desde pruebas unitarias; los tests con mocks no verifican RLS, permisos,
-atomicidad ni la integración real con PostgreSQL. La asignación empresarial de
-supervisores no está incluida.
+
+### S4.1 · Rol DOCENTE y asignación por GESTOR (local; pendiente de despliegue)
+
+La migración incremental `supabase/migrations/20261107110000_s41_docente_assignment.sql` incorpora DOCENTE, `practica.id_docente` nullable, una restricción que impide igualdad con `id_gestor`, e historial de asignaciones. La función privada solo permite asignar, reemplazar o retirar a un GESTOR activo responsable y en estados `APROBADA`/`EN_CURSO`. El docente consulta exclusivamente sus prácticas asignadas. Las acciones no autorizadas no se resuelven con el selector visual: se comprueban en FastAPI y SQL.
+
+FastAPI usa `DOCENTE_ASSIGNMENT_DATABASE_URL` únicamente para estas operaciones; no debe reutilizar la conexión general. El login de despliegue debe ser una identidad dedicada, distinta de las conexiones generales y de inicio de práctica, miembro de `pl_s41_docente_executor`, sin acceso directo a tablas, RLS bypass ni membresía de `pl_s41_docente_owner`. La migración no concede EXECUTE a `anon`, `authenticated`, `service_role` ni PUBLIC. Antes de habilitar este flujo, el responsable de despliegue debe provisionar y verificar la identidad en el entorno de destino comprobando de forma segura `current_user` y `has_function_privilege`; no registrar ni mostrar la URL de conexión. No se ha consultado ni modificado Supabase real, y no se ha confirmado un principal de backend en este worktree.
+
+El detalle docente es de solo lectura en S4.1. Carga de informe, evaluación y cierre académico siguen pendientes de S4.2–S4.4. La prueba SQL sintética `tests/integration/s41_asignacion_docente.sql` requiere una base PostgreSQL desechable con el esquema y migración aplicados; termina con ROLLBACK. La concurrencia debe completarse con dos sesiones locales, no con mocks.

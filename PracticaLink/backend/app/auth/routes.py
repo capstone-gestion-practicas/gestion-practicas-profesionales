@@ -81,7 +81,7 @@ def login(
             "ESTUDIANTE",
             "GESTOR",
             "ADMINISTRADOR",
-            "EMPRESA",
+            "DOCENTE"
         ))
     ]
 )

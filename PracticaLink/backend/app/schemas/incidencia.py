@@ -6,6 +6,10 @@ from pydantic import BaseModel, Field, field_validator
 
 PrioridadIncidencia = Literal["BAJA", "MEDIA", "ALTA", "CRITICA"]
 EstadoIncidencia = Literal["ABIERTA", "EN_REVISION", "RESUELTA", "CERRADA"]
+# El listado conserva registros históricos y modernos, sin ampliar las escrituras.
+EstadoIncidenciaLectura = Literal[
+    "ABIERTA", "EN_REVISION", "RESUELTA", "CERRADA", "PENDIENTE", "EN_ATENCION"
+]
 
 
 class IncidenciaCreate(BaseModel):
@@ -33,7 +37,7 @@ class IncidenciaResponse(BaseModel):
     fecha: datetime
     descripcion: str
     prioridad: PrioridadIncidencia
-    estado: EstadoIncidencia
+    estado: EstadoIncidenciaLectura
     fecha_resolucion: datetime | None
     alerta: bool
     estudiante: str | None

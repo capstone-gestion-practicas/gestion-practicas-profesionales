@@ -6,10 +6,17 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     supabase_database_url: str
     inicio_practica_database_url: str | None = None
+    docente_assignment_database_url: str | None = None
+    informe_database_url: str | None = None
+    informe_storage_url: str | None = None
+    informe_storage_key: str | None = None
+    informe_storage_bucket: str = 'informes-finales'
     seguimientos_database_url: str | None = None
 
     seguimientos_lectura_database_url: str | None = None
     ep07_reminder_task_token: str | None = None
+
+    incidencias_database_url: str | None = None
 
     jwt_secret_key: str
     jwt_algorithm: str = "HS256"
@@ -24,8 +31,6 @@ class Settings(BaseSettings):
 
     chile_rut_empresa_api_key: str | None = None
     chile_rut_empresa_api_url: str = "https://chilerutempresa.cl/api"
-    openfactura_api_key: str | None = None
-    openfactura_api_url: str = "https://api.haulmer.com"
 
     smtp_host: str = "127.0.0.1"
     smtp_port: int = 54325

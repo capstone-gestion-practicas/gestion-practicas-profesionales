@@ -10,3 +10,8 @@ PyJWT
 email-validator
 httpx
 firebase-admin
+
+pypdf==7.0.0
+
+defusedxml==0.7.1
+Pillow==13.0.0

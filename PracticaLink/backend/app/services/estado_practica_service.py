@@ -1,7 +1,9 @@
+from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.practicas.schemas import ActualizarEstadoPracticaRequest
+from app.practicas.schemas import ActualizarEstadoPracticaRequest, ActualizarEstadoPracticaResponse, CerrarPracticaResponse
+from app.core.sql_errors import sql_http_error
 from app.services.push_service import enviar_push_notificacion
 
 
@@ -22,6 +24,24 @@ class CierreManualRequeridoError(Exception):
 
 
 class InicioRestringidoRequeridoError(Exception):
+    pass
+
+
+class RevisionFormalRequeridaError(Exception):
+    pass
+
+
+class PracticaFinalizadaNoModificableError(Exception):
+    pass
+
+
+class AccesoPracticaNoPermitidoError(Exception):
+    """Usuario sin rol activo o GESTOR que no tiene asignada la práctica."""
+    pass
+
+
+class EstadoPracticaOperacionError(Exception):
+    """Resultado no reconocido o inválido: nunca se confirma como éxito."""
     pass
 
 def obtener_practica_estudiante(db: Session, id_usuario: int) -> dict | None:
@@ -79,24 +99,43 @@ def asignar_gestor_practica(
 
 
 def cerrar_practica(
-    db: Session, id_practica: int, id_usuario: int, observacion: str | None
+    db: Session, id_practica: int, id_usuario: int, observacion: str | None,
+    push_db: Session | None = None,
 ) -> dict:
-    resultado = db.execute(text("""
-        SELECT public.fn_cerrar_practica(
-            :id_practica, :id_usuario, :observacion
-        )
-    """), {
-        "id_practica": id_practica,
-        "id_usuario": id_usuario,
-        "observacion": observacion,
-    }).scalar_one()
-    if isinstance(resultado, dict) and resultado.get("error"):
-        return resultado
-    db.commit()
+    # db MUST be the private academic executor. Never read push tables with it.
+    try:
+        resultado = db.execute(text("""
+            SELECT public.fn_cerrar_practica(
+                :id_practica, :id_usuario, :observacion
+            )
+        """), {
+            "id_practica": id_practica,
+            "id_usuario": id_usuario,
+            "observacion": observacion,
+        }).scalar_one()
+        if isinstance(resultado, dict) and resultado.get("error"):
+            return resultado
+        public = CerrarPracticaResponse.model_validate(resultado)
+        if public.id_practica != id_practica:
+            raise ValueError("Respuesta de cierre incoherente")
+        db.commit()
+    except Exception as error:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        raise sql_http_error(error, "No fue posible cerrar la práctica.") from None
     id_notificacion = resultado.get("id_notificacion")
     id_destinatario = resultado.get("id_usuario_notificado")
-    if id_notificacion is not None and id_destinatario is not None:
-        enviar_push_notificacion(db, int(id_notificacion), int(id_destinatario))
+    if push_db is not None and id_notificacion is not None and id_destinatario is not None:
+        # SQL already persisted exactly one notification. Push is best effort after commit.
+        try:
+            enviar_push_notificacion(push_db, int(id_notificacion), int(id_destinatario))
+        except Exception:
+            try:
+                push_db.rollback()
+            except Exception:
+                pass
     return resultado
 
 
@@ -161,6 +200,13 @@ def actualizar_estado_practica(
     id_usuario: int,
     datos: ActualizarEstadoPracticaRequest,
 ) -> dict:
+    # Resolver por nombre en el catálogo, nunca por IDs fijos ni por el rol visual.
+    destino = db.execute(text("""
+        SELECT nombre FROM public.estado_practica
+        WHERE id_estado = :id_estado AND activo
+    """), {"id_estado": datos.id_estado}).scalar_one_or_none()
+    if destino in {"APROBADA", "OBSERVADA", "RECHAZADA"}:
+        raise RevisionFormalRequeridaError
     resultado = db.execute(text("""
         SELECT public.fn_actualizar_estado_practica(
             :id_practica, :id_usuario, :id_estado, :observacion
@@ -171,6 +217,8 @@ def actualizar_estado_practica(
         "id_estado": datos.id_estado,
         "observacion": datos.observacion,
     }).scalar_one()
+    if not isinstance(resultado, dict):
+        raise EstadoPracticaOperacionError
     error = resultado.get("error")
     if error == "PRACTICA_NO_ENCONTRADA":
         raise PracticaEstadoNoEncontradaError
@@ -180,6 +228,19 @@ def actualizar_estado_practica(
         raise CierreManualRequeridoError
     if error == "INICIO_RESTRINGIDO_REQUERIDO":
         raise InicioRestringidoRequeridoError
+    if error == "REVISION_FORMAL_REQUERIDA":
+        raise RevisionFormalRequeridaError
+    if error == "PRACTICA_FINALIZADA_NO_MODIFICABLE":
+        raise PracticaFinalizadaNoModificableError
+    if error in {"USUARIO_NO_AUTORIZADO", "GESTOR_NO_ASIGNADO_A_PRACTICA"}:
+        raise AccesoPracticaNoPermitidoError
+    if error is not None:
+        raise EstadoPracticaOperacionError
+    # Validar antes de confirmar: una respuesta inesperada nunca es éxito.
+    try:
+        ActualizarEstadoPracticaResponse.model_validate(resultado)
+    except ValidationError as error_validacion:
+        raise EstadoPracticaOperacionError from error_validacion
     db.commit()
     return resultado
 

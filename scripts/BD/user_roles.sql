@@ -44,5 +44,4 @@ INSERT INTO rol (nombre, descripcion)
 VALUES
     ('ESTUDIANTE', 'Estudiante que realiza una práctica profesional'),
     ('GESTOR', 'Usuario encargado de gestionar y realizar seguimiento de prácticas'),
-    ('ADMINISTRADOR', 'Usuario con permisos de administración del sistema'),
-    ('EMPRESA', 'Cuenta empresarial para publicar ofertas y consultar prácticas asociadas');
+    ('ADMINISTRADOR', 'Usuario con permisos de administración del sistema');
