@@ -4,11 +4,11 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$backendDirectory = Join-Path $repositoryRoot 'PracticaLink\backend'
+$backendDirectory = Join-Path $repositoryRoot 'src\backend'
 $pythonExecutable = Join-Path $backendDirectory '.venv\Scripts\python.exe'
 
 if (-not (Test-Path -LiteralPath $pythonExecutable)) {
-    throw 'No se encontró el Python del entorno virtual del backend. Recrea PracticaLink\backend\.venv.'
+    throw 'No se encontró el Python del entorno virtual del backend. Recrea src\backend\.venv.'
 }
 
 Write-Host 'Ejecutando pruebas del backend...' -ForegroundColor Cyan
