@@ -1,4 +1,5 @@
 import { InformeFinal } from '../informe-final/informe-final';
+import { EaiDocente } from '../entregas-academicas/eai-docente';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject } from '@angular/core';
@@ -15,7 +16,7 @@ export interface InsigniaInforme {
 
 @Component({
   standalone: true, selector: 'app-docente-practicas',
-  imports: [CommonModule, RouterLink, IonButton, IonSpinner, InformeFinal],
+  imports: [CommonModule, RouterLink, IonButton, IonSpinner, InformeFinal, EaiDocente],
   templateUrl: './docente-practicas.html', styleUrl: './docente-practicas.scss'
 })
 export class DocentePracticas implements OnInit {

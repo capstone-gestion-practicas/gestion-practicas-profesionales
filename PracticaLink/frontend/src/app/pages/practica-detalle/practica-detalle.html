@@ -181,6 +181,7 @@
           }
           @if (espacioGestor) {
             <section class="compact-academic" aria-label="Gestión académica: informe, evaluación y docente"><ng-container [ngTemplateOutlet]="gestionAcademica" /></section>
+            <app-eai-consulta-gestor [idPractica]="practica.id_practica" [estadoPractica]="practica.estado.nombre" />
           }
         }
       </section>

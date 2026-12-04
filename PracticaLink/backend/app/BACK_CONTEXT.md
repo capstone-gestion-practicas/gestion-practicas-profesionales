@@ -1031,3 +1031,58 @@ La migración incremental `supabase/migrations/20261107110000_s41_docente_assign
 FastAPI usa `DOCENTE_ASSIGNMENT_DATABASE_URL` únicamente para estas operaciones; no debe reutilizar la conexión general. El login de despliegue debe ser una identidad dedicada, distinta de las conexiones generales y de inicio de práctica, miembro de `pl_s41_docente_executor`, sin acceso directo a tablas, RLS bypass ni membresía de `pl_s41_docente_owner`. La migración no concede EXECUTE a `anon`, `authenticated`, `service_role` ni PUBLIC. Antes de habilitar este flujo, el responsable de despliegue debe provisionar y verificar la identidad en el entorno de destino comprobando de forma segura `current_user` y `has_function_privilege`; no registrar ni mostrar la URL de conexión. No se ha consultado ni modificado Supabase real, y no se ha confirmado un principal de backend en este worktree.
 
 El detalle docente es de solo lectura en S4.1. Carga de informe, evaluación y cierre académico siguen pendientes de S4.2–S4.4. La prueba SQL sintética `tests/integration/s41_asignacion_docente.sql` requiere una base PostgreSQL desechable con el esquema y migración aplicados; termina con ROLLBACK. La concurrencia debe completarse con dos sesiones locales, no con mocks.
+
+### Entregas Académicas Individuales — estado local consolidado (2026-12-04)
+
+`app/entregas_academicas/` registra programación individual, publicación, prórroga,
+cancelación, detalle autorizado, subida versionada, recuperación de intento,
+descarga histórica e inicio/resolución docente. Usa las funciones reales de la
+migración EAI, conexión `ENTREGAS_ACADEMICAS_DATABASE_URL` y Storage explícito del
+nuevo dominio, sin ampliar `get_informe_db()` ni los requisitos del cierre.
+La [documentación del módulo](entregas_academicas/README.md) detalla las dieciséis rutas,
+seguridad y limitaciones. La migración aditiva `20261203110000` incorpora listados
+y historiales paginados y recuperación de gestión. Solo añade cinco EXECUTE EAI,
+sin SELECT sobre tablas, cambios de membresías o ACL de InformeFinal.
+No hay despliegue ni validación Supabase real. El laboratorio HTTP inicial simula
+Storage/parsers; la validación final utiliza parsers originales y Storage privado
+sustituto. La migración aditiva `20261203120000` implementa avisos
+EAI transaccionales con propietario restringido propio, deduplicación evento/usuario
+y referencias opcionales de actividad/evento en la bandeja. No amplía las 14 firmas
+del ejecutor EAI ni ACL de InformeFinal. Validada solo en PostgreSQL local aislado;
+sin despliegue. Ver `PracticaLink/docs/EAI_NOTIFICACIONES_TRANSACCIONALES_PROPUESTA.md`.
+
+
+Perfiles SQL EAI (`20261204100000`): roles independientes v1/nueve y v2/catorce,
+configuración explícita `ENTREGAS_ACADEMICAS_SQL_PROFILE`, default legacy14 para
+preservar el rol original. Allowlist por sesión, sin autodetección/fallback ni
+SELECT/DML. Los perfiles nuevos verifican owner/definer/search_path y delegación.
+No modifica InformeFinal/cierre. Despliegue parcial, transición del binario antiguo
+y rollback: `tests/integration/PREFLIGHT_EAI_VERSIONADO.md`. Sin despliegue remoto.
+
+
+Validación final de archivos EAI: Python efectivo **3.12.16**, dependencias
+declaradas en .venv y parsers PDF/DOCX originales, incluido Bubblewrap, aprobados.
+Resultado: **20/20 integración local** y **186/186 backend/validación estructural**.
+PostgreSQL 17.11: 216 aserciones de integridad, 118 de consultas, 47 de avisos,
+38 comprobaciones adversariales y nueve HTTP de perfiles; regresiones S4.3/S4.4
+aprobadas. FastAPI se ejecuta mediante ASGI TestClient y Storage es un sustituto
+privado: no acreditan proveedor real ni navegación Angular integrada.
+El bloqueo Python 3.14/3.12 pertenece únicamente al
+[antecedente histórico](../tests/integration/EAI_ARCHIVOS_VALIDACION.md), superado
+por la reparación autorizada del entorno, sin modificar el validador compartido.
+
+Orden: `20261203100000` (base), `20261203110000` (consultas), `20261203120000`
+(avisos), `20261204100000` (perfiles), después de los prerrequisitos académicos
+históricos hasta `20261113100000`. Se aplicaron localmente como NO SUPERUSER con
+envoltorio transaccional inicial y retiro de permisos temporales. La aplicación
+plana mediante CLI no está acreditada. Dependencias, permisos y resultados:
+[informe final](../tests/integration/EAI_INTEGRACION_LOCAL_FINAL.md) y
+[aplicador PG17](../tests/integration/EAI_POSTGRESQL17_APLICADOR.md).
+
+Pendientes reales: aislamiento QA autorizado, propietarios/ACL del destino,
+Storage privado y limpieza real, Realtime, TLS/pooler y runtime DOCX desplegado.
+Los locks DDL medidos con datos sintéticos no estiman QA. Rollback después de
+commit exige una versión de aplicación/perfil compatible, conservando documentos,
+eventos e idempotencia; no volver sin coordinación al binario antiguo de nueve
+firmas. Véase [plan de perfiles](../tests/integration/PREFLIGHT_EAI_VERSIONADO.md).
+La preparación documental no autoriza migraciones, despliegue ni acceso remoto.

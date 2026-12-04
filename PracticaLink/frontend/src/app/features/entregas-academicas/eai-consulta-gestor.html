@@ -1,0 +1,58 @@
+<section class="eai-consulta" aria-labelledby="eai-consulta-titulo">
+
+  @if (avisoContextual(); as aviso) {
+    <div role="status" class="notice">
+      <p>Aviso de actividad #{{ aviso.actividad }} · evento #{{ aviso.evento }}. Se consulta su estado y acceso vigentes.</p>
+      <button type="button"  (click)="abrirAvisoContextual(true)">Abrir actividad del aviso</button>
+    </div>
+  }
+  <h2 id="eai-consulta-titulo">Entregas académicas</h2>
+  <p>Consulta de documentos y revisiones del Docente. Es independiente de los Seguimientos de contacto del Gestor y del informe final.</p>
+  <p class="muted">El Gestor no programa, entrega ni aprueba estas actividades. No son un requisito de cierre.</p>
+  @if (!autorizado) { <p role="alert">Esta consulta requiere el espacio Gestor y acceso vigente a la práctica.</p> }
+  @else {
+    @if (!consultado) { <button type="button" (click)="cargar()">Consultar entregas académicas</button> }
+    @else {
+      <div class="actions">
+        <label for="eai-consulta-filtro">Estado de actividad</label>
+        <select id="eai-consulta-filtro" [value]="filtro" (change)="filtrar($event)"><option value="">Todas</option>
+          <option value="BORRADOR">Borradores</option><option value="PUBLICADA">Publicadas</option><option value="CANCELADA">Canceladas</option></select>
+        <button type="button" [disabled]="cargando" (click)="cargar()">Actualizar actividades</button>
+      </div>
+      @if (cargando) { <p role="status">Cargando entregas académicas…</p> }
+      @if (errorLista) { <p role="alert">{{ errorLista }}</p><button type="button" [disabled]="cargando" (click)="cargar()">Reintentar actividades</button> }
+      <div class="workspace">
+        <div>
+          @if (pagina; as page) {
+            <p class="muted">{{ page.items.length }} actividades en esta página; no es un total global.</p>
+            <ul aria-label="Actividades académicas de la práctica" [attr.aria-busy]="cargando">
+              @for (item of page.items; track item.id_actividad) {
+                <li [class.selected]="seleccion === item.id_actividad">
+                  <button type="button" aria-controls="eai-consulta-detalle" [attr.aria-pressed]="seleccion === item.id_actividad" (click)="seleccionar(item.id_actividad)">{{ item.titulo }} · #{{ item.id_actividad }}</button>
+                  <p>{{ estado(item.estado) }} · {{ resumen(item) }}</p>
+                  <p>Apertura: {{ fecha(item.apertura) }}<br>Plazo: {{ fecha(item.plazo) }} (Santiago)</p>
+                </li>
+              } @empty { @if (!cargando && !errorLista) { <li>No hay actividades en esta página para el filtro seleccionado.</li> } }
+            </ul>
+          }
+          @if (offset > 0 || pagina?.hay_mas) {
+            <nav class="actions" aria-label="Páginas de actividades académicas">
+              <button type="button" [disabled]="offset === 0 || cargando" (click)="paginar(-1)">Anterior</button><span>Página {{ offset / 20 + 1 }}</span>
+              <button type="button" [disabled]="!pagina?.hay_mas || cargando" (click)="paginar(1)">Siguiente</button>
+            </nav>
+          }
+        </div>
+        <div id="eai-consulta-detalle">
+          @if (cargandoDetalle) { <p role="status">Cargando detalle académico…</p> }
+          @if (errorDetalle) { <p role="alert">{{ errorDetalle }}</p><button type="button" [disabled]="cargandoDetalle" (click)="cargarDetalle()">Reintentar detalle académico</button> }
+          @if (detalle; as d) {
+            <h3 tabindex="-1" data-titulo-consulta>{{ d.actividad.titulo }}</h3><p>{{ estado(d.actividad.estado) }} · Programación {{ d.actividad.revision_config }}</p>
+            <p class="text">{{ d.actividad.instrucciones }}</p><p>Apertura: {{ fecha(d.actividad.apertura) }} · Plazo: {{ fecha(d.actividad.plazo) }} (Santiago)</p>
+            <app-eai-revision [idPractica]="idPractica" [estadoPractica]="estadoPractica" [detalle]="d" [gestor]="true" [gestionBloqueada]="true"
+              (actualizado)="actualizar($event)" (requiereActualizar)="obsoleto()" (accesoDenegado)="denegar()" />
+          } @else if (!cargandoDetalle && !errorDetalle) { <p>Selecciona una actividad para consultar su entrega vigente e historiales.</p> }
+        </div>
+      </div>
+    }
+  }
+</section>

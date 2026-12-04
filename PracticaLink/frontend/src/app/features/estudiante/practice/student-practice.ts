@@ -1,4 +1,5 @@
 import { InformeFinal } from '../../informe-final/informe-final';
+import { EaiEstudiante } from '../../entregas-academicas/eai-estudiante';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, output, signal } from '@angular/core';
@@ -35,7 +36,7 @@ const RESPONSABLE_ESTADO: Readonly<Record<string, string>> = {
 @Component({
   selector: 'app-student-practice',
   standalone: true,
-  imports: [CommonModule, FormsModule, EstadoBadge, InformeFinal],
+  imports: [CommonModule, FormsModule, EstadoBadge, InformeFinal, EaiEstudiante],
   templateUrl: './student-practice.html',
   styleUrl: './student-practice.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
