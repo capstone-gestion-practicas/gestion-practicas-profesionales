@@ -247,25 +247,6 @@ export class Home implements OnInit {
     this.router.navigate(['/incidencias']);
   }
 
-  explorarOfertas(): void {
-    const contexto = this.contexto();
-    if (!contexto) {
-      this.router.navigate(['/login']);
-      return;
-    }
-
-    if (contexto.roles.includes('ESTUDIANTE') && !contexto.perfil) {
-      this.completarPerfil();
-      return;
-    }
-
-    this.router.navigate(['/ofertas']);
-  }
-
-  gestionarOfertas(): void {
-    this.router.navigate(['/gestion-ofertas']);
-  }
-
   enviarNotificaciones(): void {
     this.router.navigate(['/envio-notificaciones']);
   }

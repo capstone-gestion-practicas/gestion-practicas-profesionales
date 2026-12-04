@@ -1,6 +1,5 @@
 <ion-content class="login-content">
   <ion-grid class="login-wrapper"><ion-row><ion-col size="12">
-
     <main class="login-shell">
       <section class="login-brand-panel" aria-label="PracticaLink">
         <span class="brand-mark">PL</span>
@@ -16,181 +15,28 @@
         </ul>
       </section>
 
-    <ion-card class="login-card">
+      <ion-card class="login-card">
+        <ion-card-header>
+          <p class="login-eyebrow">Bienvenido a</p>
+          <ion-card-title>PracticaLink</ion-card-title>
+        </ion-card-header>
 
-      <ion-card-header>
-        <p class="login-eyebrow">Bienvenido a</p>
-        <ion-card-title>PracticaLink</ion-card-title>
-      </ion-card-header>
+        <ion-card-content>
+          <p class="subtitle">
+            {{ modoRegistro ? 'Crea tu cuenta' : 'Gestión de prácticas profesionales' }}
+          </p>
 
-      <ion-card-content>
-
-        <p class="subtitle">
           @if (modoRegistro) {
-            Crea tu cuenta
-          } @else if (modoSolicitudEmpresa) {
-            Solicitud de cuenta empresa
-          } @else if (modoEmpresa) {
-            Acceso para empresas
-          } @else {
-            Gestión de prácticas profesionales
+            <ion-item>
+              <ion-label position="stacked">Nombre</ion-label>
+              <ion-input [(ngModel)]="nombre" maxlength="100" autocomplete="given-name"></ion-input>
+            </ion-item>
+            <ion-item>
+              <ion-label position="stacked">Apellido</ion-label>
+              <ion-input [(ngModel)]="apellido" maxlength="100" autocomplete="family-name"></ion-input>
+            </ion-item>
           }
-        </p>
 
-        @if (!modoRegistro && !modoSolicitudEmpresa) {
-          <div class="access-options" aria-label="Tipo de acceso">
-            <ion-button
-              fill="clear"
-              [class.selected]="!modoEmpresa"
-              [disabled]="cargando"
-              (click)="modoEmpresa ? alternarAccesoEmpresa() : null">
-              Estudiantes y equipo
-            </ion-button>
-            <ion-button
-              fill="clear"
-              [class.selected]="modoEmpresa"
-              [disabled]="cargando"
-              (click)="!modoEmpresa ? alternarAccesoEmpresa() : null">
-              Empresas
-            </ion-button>
-          </div>
-          @if (modoEmpresa) {
-            <p class="access-hint">
-              Inicia sesión si tu cuenta ya fue autorizada o solicita una cuenta para tu empresa.
-            </p>
-            <ion-button
-              expand="block"
-              fill="outline"
-              [disabled]="cargando"
-              (click)="abrirSolicitudEmpresa()">
-              Solicitar cuenta empresa
-            </ion-button>
-          }
-        }
-
-        @if (modoRegistro) {
-          <ion-item>
-            <ion-label position="stacked">Nombre</ion-label>
-            <ion-input
-              [(ngModel)]="nombre"
-              maxlength="100"
-              autocomplete="given-name">
-            </ion-input>
-          </ion-item>
-
-          <ion-item>
-            <ion-label position="stacked">Apellido</ion-label>
-            <ion-input
-              [(ngModel)]="apellido"
-              maxlength="100"
-              autocomplete="family-name">
-            </ion-input>
-          </ion-item>
-
-        }
-
-        @if (modoSolicitudEmpresa) {
-          <ion-item>
-            <ion-label position="stacked">RUT de la empresa *</ion-label>
-            <ion-input
-              [ngModel]="rutEmpresaSolicitud"
-              (ngModelChange)="actualizarRutEmpresaSolicitud($event)"
-              (ionBlur)="validarRutEmpresaSolicitud()"
-              maxlength="12"
-              placeholder="76.123.456-7">
-            </ion-input>
-          </ion-item>
-          <ion-button
-            expand="block"
-            fill="outline"
-            [disabled]="consultandoEmpresa || !rutSolicitudValido"
-            (click)="buscarEmpresaSolicitud()">
-            @if (consultandoEmpresa) {
-              <ion-spinner name="crescent"></ion-spinner>
-            } @else {
-              Verificar RUT
-            }
-          </ion-button>
-          @if (consultandoEmpresa) {
-            <p class="access-hint">Consultando datos de empresa...</p>
-          }
-          @if (mensajeConsultaEmpresa) {
-            <p class="access-hint" role="status">{{ mensajeConsultaEmpresa }}</p>
-          }
-          @if (empresaVerificadaSolicitud; as empresa) {
-            <section class="company-summary" aria-label="Datos de la empresa verificada">
-              <strong>{{ empresa.razon_social }}</strong>
-              @if (empresa.giro) { <span>{{ empresa.giro }}</span> }
-              @if (empresa.rubro) { <span>{{ empresa.rubro }}</span> }
-              @if (empresa.comuna || empresa.region) {
-                <span>{{ empresa.comuna }}{{ empresa.comuna && empresa.region ? ', ' : '' }}{{ empresa.region }}</span>
-              }
-            </section>
-          }
-          @if (puedeCompletarSolicitudEmpresa) {
-            <ion-item>
-              <ion-label position="stacked">Razón social *</ion-label>
-              <ion-input
-                [(ngModel)]="razonSocialSolicitud"
-                maxlength="255"
-                [readonly]="!!empresaVerificadaSolicitud">
-              </ion-input>
-            </ion-item>
-            <ion-item>
-              <ion-label position="stacked">Nombre de contacto *</ion-label>
-              <ion-input [(ngModel)]="nombreContactoSolicitud" maxlength="100" autocomplete="given-name"></ion-input>
-            </ion-item>
-            <ion-item>
-              <ion-label position="stacked">Apellido de contacto *</ion-label>
-              <ion-input [(ngModel)]="apellidoContactoSolicitud" maxlength="100" autocomplete="family-name"></ion-input>
-            </ion-item>
-            <ion-item>
-              <ion-label position="stacked">Correo de acceso *</ion-label>
-              <ion-input
-                type="email"
-                [(ngModel)]="correoSolicitud"
-                maxlength="150"
-                inputmode="email"
-                autocapitalize="off"
-                spellcheck="false"
-                autocomplete="email"
-                placeholder="correo@ejemplo.cl">
-              </ion-input>
-            </ion-item>
-            <ion-item>
-              <ion-label position="stacked">Teléfono *</ion-label>
-              <ion-input [(ngModel)]="telefonoSolicitud" maxlength="30" type="tel" autocomplete="tel"></ion-input>
-            </ion-item>
-            <ion-item>
-              <ion-label position="stacked">Cargo del contacto *</ion-label>
-              <ion-input [(ngModel)]="cargoContactoSolicitud" maxlength="100" autocomplete="organization-title"></ion-input>
-            </ion-item>
-            <ion-item>
-              <ion-label position="stacked">Contraseña para la cuenta *</ion-label>
-              <ion-input
-                type="password"
-                [(ngModel)]="passwordSolicitud"
-                minlength="8"
-                maxlength="128"
-                autocomplete="new-password">
-              </ion-input>
-            </ion-item>
-            <ion-item>
-              <ion-label position="stacked">Confirmar contraseña *</ion-label>
-              <ion-input
-                type="password"
-                [(ngModel)]="confirmarPasswordSolicitud"
-                minlength="8"
-                maxlength="128"
-                autocomplete="new-password">
-              </ion-input>
-            </ion-item>
-          } @else {
-            <p class="access-hint">Verifica el RUT para mostrar y completar los datos de la solicitud.</p>
-          }
-        }
-
-        @if (!modoSolicitudEmpresa) {
           <ion-item>
             <ion-label position="stacked">Correo</ion-label>
             <ion-input
@@ -226,97 +72,47 @@
               </ion-input>
             </ion-item>
           }
-        }
 
-        @if (error) {
-          <p class="error">
-            {{ error }}
-          </p>
-        }
+          @if (error) { <p class="error" role="alert">{{ error }}</p> }
+          @if (mensaje) { <p class="success" role="status">{{ mensaje }}</p> }
 
-        @if (mensaje) {
-          <p class="success">
-            {{ mensaje }}
-          </p>
-        }
+          <ion-button
+            expand="block"
+            class="login-button"
+            [disabled]="cargando || !correo || !password || (modoRegistro && (!nombre || !apellido || !confirmarPassword))"
+            (click)="modoRegistro ? registrarse() : iniciarSesion()">
+            @if (cargando) {
+              <ion-spinner name="crescent"></ion-spinner>
+            } @else {
+              {{ modoRegistro ? 'Crear cuenta' : 'Iniciar sesión' }}
+            }
+          </ion-button>
 
-        <ion-button
-          expand="block"
-          class="login-button"
-          [disabled]="cargando || (modoSolicitudEmpresa
-            ? (!puedeCompletarSolicitudEmpresa || !rutSolicitudValido || !razonSocialSolicitud || !nombreContactoSolicitud
-              || !apellidoContactoSolicitud || !correoSolicitud || !telefonoSolicitud
-              || !cargoContactoSolicitud || !passwordSolicitud || !confirmarPasswordSolicitud
-              || consultandoEmpresa)
-            : (!correo || !password || (modoRegistro && (!nombre || !apellido || !confirmarPassword))))"
-          (click)="modoSolicitudEmpresa
-            ? enviarSolicitudEmpresa()
-            : modoRegistro ? registrarse() : iniciarSesion()">
-
-          @if (cargando) {
-            <ion-spinner name="crescent"></ion-spinner>
-          } @else {
-            {{ modoSolicitudEmpresa
-              ? 'Enviar solicitud'
-              : modoRegistro ? 'Crear cuenta' : 'Iniciar sesión' }}
-          }
-
-        </ion-button>
-
-        @if (!modoEmpresa) {
           <ion-button
             expand="block"
             fill="clear"
             [disabled]="cargando"
             (click)="alternarModo()">
-            {{ modoRegistro
-              ? 'Ya tengo una cuenta'
-              : 'Registrarme' }}
+            {{ modoRegistro ? 'Ya tengo una cuenta' : 'Registrarme' }}
           </ion-button>
-        }
-        @if (modoSolicitudEmpresa) {
-          <ion-button
-            expand="block"
-            fill="clear"
-            [disabled]="cargando"
-            (click)="cancelarSolicitudEmpresa()">
-            Volver al acceso empresarial
-          </ion-button>
-        }
 
-        <p class="app-build" aria-label="Versión de la aplicación">
-          Versión {{ appVersion }} · Build {{ androidVersionCode }}
-        </p>
-
-      </ion-card-content>
-
-    </ion-card>
+          <p class="app-build" aria-label="Versión de la aplicación">
+            Versión {{ appVersion }} · Build {{ androidVersionCode }}
+          </p>
+        </ion-card-content>
+      </ion-card>
     </main>
-
   </ion-col></ion-row></ion-grid>
-  <ion-toast
-    [isOpen]="toastRutAbierto"
-    [message]="mensajeToastRut"
-    color="danger"
-    position="top"
-    [duration]="3500"
-    (didDismiss)="cerrarToastRut()">
-  </ion-toast>
 </ion-content>
 
-<ion-modal
-  class="release-notes-modal"
-  [isOpen]="novedadesAbiertas"
-  [backdropDismiss]="false">
+<ion-modal class="release-notes-modal" [isOpen]="novedadesAbiertas" [backdropDismiss]="false">
   <ng-template>
     <section class="release-notes">
       <p class="release-eyebrow">PracticaLink · Versión {{ appVersion }}</p>
       <h2>Novedades de esta versión</h2>
       <p class="release-intro">Estas son las mejoras que encontrarás desde ahora:</p>
       <ul>
-        @for (cambio of cambiosVersion; track cambio) {
-          <li>{{ cambio }}</li>
-        }
+        @for (cambio of cambiosVersion; track cambio) { <li>{{ cambio }}</li> }
       </ul>
       <ion-button expand="block" (click)="continuarDespuesDeNovedades()">
         Continuar a PracticaLink

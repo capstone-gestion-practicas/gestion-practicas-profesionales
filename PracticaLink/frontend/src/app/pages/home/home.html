@@ -16,7 +16,6 @@
             <button type="button" (click)="gestionarEstados()">Estados</button>
             <button type="button" (click)="gestionarSeguimientos()">Seguimientos</button>
             <button type="button" (click)="gestionarIncidencias()">Incidencias</button>
-            <button type="button" (click)="gestionarOfertas()">Ofertas</button>
             <button type="button" (click)="enviarNotificaciones()">Enviar avisos</button>
           </nav>
         }
@@ -29,11 +28,6 @@
             <span class="notification-count">{{ notificacionesNoLeidas() }}</span>
           }
         </button>
-        @if (esEstudiante() && (!puedeRevisarPracticas() || mostrarPanelEstudiante)) {
-          <button class="offers-switch" type="button" (click)="explorarOfertas()">
-            Ofertas laborales
-          </button>
-        }
         @if (tieneEspacioEstudiante()) {
           <button
             class="workspace-switch"
@@ -592,8 +586,8 @@
               </ion-button>
             } @else if (ctx.perfil) {
               <p>
-                Ingresa los antecedentes de la empresa, las fechas, las horas
-                y las funciones que realizarás durante tu práctica.
+                Ingresa los antecedentes de tu práctica, las fechas, las horas
+                y las funciones que realizarás.
               </p>
 
               <div class="registration-details">
@@ -653,7 +647,7 @@
           <p class="module-label">Perfil de estudiante</p>
           <h2>Completa tus datos</h2>
           <p>
-            Necesitamos esta información antes de revisar ofertas laborales o registrar tu práctica.
+            Necesitamos esta información antes de registrar tu práctica.
           </p>
         </div>
 
