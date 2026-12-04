@@ -157,17 +157,12 @@ describe('Avisos académicos → destinos existentes y barrera de cierre', () =>
     await abrir('/docente/notificaciones', aviso('INFORME_FINAL_ENTREGADO'));
     expect(router.url).toBe('/docente/practicas/15');
     expect(harness.fixture.debugElement.query(By.directive(InformeFinal))).not.toBeNull();
-    const actividades = http.expectOne(r => r.url === `${environment.apiUrl}/practicas/15/entregas-academicas`);
-    expect(actividades.request.method).toBe('GET');
-    actividades.flush({ items: [], limit: 20, offset: 0, hay_mas: false });
     http.expectNone(() => true); expect(practicas.cerrarPractica).not.toHaveBeenCalled();
   });
 
   it('el estudiante consulta observaciones y disponibilidad de reentrega en el componente existente', async () => {
     store.setContexto({ ...contexto, roles: ['ESTUDIANTE'] });
     await abrir('/estudiante/notificaciones'); expect(router.url).toBe('/estudiante/mi-practica');
-    const actividades = http.expectOne(r => r.url === `${environment.apiUrl}/practicas/15/entregas-academicas`);
-    expect(actividades.request.method).toBe('GET'); actividades.flush({ items: [], limit: 20, offset: 0, hay_mas: false });
     const informe = harness.fixture.debugElement.query(By.directive(InformeFinal)).componentInstance as InformeFinal;
     informe.cargar();
     http.expectOne(`${environment.apiUrl}/practicas/15/informe-final`).flush({ id_practica: 15,

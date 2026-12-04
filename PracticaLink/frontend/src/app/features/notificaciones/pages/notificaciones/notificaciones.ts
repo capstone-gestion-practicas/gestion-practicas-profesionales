@@ -1,4 +1,3 @@
-import { esAvisoEai, referenciaAvisoEai } from '../../../entregas-academicas/eai-aviso-contexto';
 import { CommonModule } from '@angular/common';
 import { Component, Inject, OnDestroy, OnInit, Optional } from '@angular/core';
 import { Subscription } from 'rxjs';
@@ -69,7 +68,7 @@ export interface GrupoNotificaciones {
 export class Notificaciones implements OnInit, OnDestroy {
   private readonly lecturasAcademicas = new Subscription();
   private destruido = false;
-  readonly esAvisoAcademico = (tipo: string) => esAvisoAcademico(tipo) || esAvisoEai(tipo);
+  readonly esAvisoAcademico = esAvisoAcademico;
   notificaciones: Notificacion[] = [];
   cargando = true;
   error = '';
@@ -214,7 +213,6 @@ export class Notificaciones implements OnInit, OnDestroy {
 
   /** Acción según el tipo: comandos de ruta de la entidad, o null si no hay entidad. */
   accionDe(notificacion: Notificacion): { etiqueta: string; comandos: unknown[] } | null {
-    if (esAvisoEai(notificacion.tipo)) return this.accionEai(notificacion);
     if (esAvisoAcademico(notificacion.tipo)) return this.accionAcademica(notificacion);
     if (this.presentacionAdministrador) {
       return notificacion.id_practica !== null && Number.isSafeInteger(notificacion.id_practica) && notificacion.id_practica > 0
@@ -223,21 +221,6 @@ export class Notificaciones implements OnInit, OnDestroy {
     const accion = presentarNotificacion(notificacion.tipo).accion;
     if (!accion || notificacion.id_practica === null) return null;
     return { etiqueta: accion.etiqueta, comandos: this.rutaDeAccion(notificacion.id_practica, accion.ruta) };
-  }
-
-  private accionEai(n: Notificacion): { etiqueta: string; comandos: unknown[] } | null {
-    const c = this.authStore.obtenerContextoActual();
-    if (!c || !referenciaAvisoEai(n)) return null;
-    if (this.espacio === 'docente') return c.roles.includes('DOCENTE') && n.tipo === 'ENTREGA_ACADEMICA_ENTREGADA'
-      ? { etiqueta: 'Revisar entrega académica', comandos: ['/docente/practicas', n.id_practica] } : null;
-    if (this.espacio === 'estudiante') return c.roles.includes('ESTUDIANTE') && n.tipo !== 'ENTREGA_ACADEMICA_ENTREGADA'
-      && c.practica_actual?.id_practica === n.id_practica
-      ? { etiqueta: 'Consultar actividad', comandos: ['/estudiante/mi-practica'] } : null;
-    if (this.presentacionAdministrador) return null;
-    if (c.roles.includes('GESTOR')) return { etiqueta: 'Consultar actividad', comandos: ['/practicas', n.id_practica] };
-    return c.roles.includes('ESTUDIANTE') && n.tipo !== 'ENTREGA_ACADEMICA_ENTREGADA'
-      && c.practica_actual?.id_practica === n.id_practica
-      ? { etiqueta: 'Consultar actividad', comandos: ['/estudiante/mi-practica'] } : null;
   }
 
   private accionAcademica(notificacion: Notificacion): { etiqueta: string; comandos: unknown[] } | null {
@@ -266,9 +249,6 @@ export class Notificaciones implements OnInit, OnDestroy {
   }
 
   ayudaAcademica(notificacion: Notificacion): string | null {
-    if (esAvisoEai(notificacion.tipo)) return this.accionEai(notificacion)
-      ? 'Consulta el estado vigente de esta actividad. El aviso histórico no acredita aprobación del informe final ni habilita el cierre.'
-      : 'No hay un destino disponible para esta actividad en el espacio actual. El acceso depende de la práctica y asignación vigentes.';
     if (!esAvisoAcademico(notificacion.tipo)) return null;
     if (notificacion.tipo === 'INFORME_FINAL_ENTREGADO') {
       return this.espacio === 'docente'
@@ -399,8 +379,7 @@ export class Notificaciones implements OnInit, OnDestroy {
   }
 
   abrir(notificacion: Notificacion): void {
-    if (esAvisoAcademico(notificacion.tipo) || esAvisoEai(notificacion.tipo)) {
-      if (esAvisoEai(notificacion.tipo) && !this.accionEai(notificacion)) return;
+    if (esAvisoAcademico(notificacion.tipo)) {
       this.abrirAcademico(notificacion);
       return;
     }
@@ -452,15 +431,12 @@ export class Notificaciones implements OnInit, OnDestroy {
     const navegar = () => {
       if (!vigente()) return;
       // Recalcular permisos y contexto tras la lectura, por si cambió la sesión o el espacio.
-      const accion = this.accionDe(notificacion);
+      const accion = this.accionAcademica(notificacion);
       if (!accion) return;
-      const referencia = referenciaAvisoEai(notificacion);
-      const parametros = referencia ? { actividad_academica: referencia.actividad, evento_academico: referencia.evento } : {};
       const esGestion = accion.comandos[0] === '/practicas';
       if (esGestion) void this.router.navigate(accion.comandos, {
-        queryParams: { origen: 'notificaciones', filtro_notificaciones: this.filtro, ...parametros }
+        queryParams: { origen: 'notificaciones', filtro_notificaciones: this.filtro }
       });
-      else if (referencia) void this.router.navigate(accion.comandos, { queryParams: parametros });
       else void this.router.navigate(accion.comandos);
     };
     if (notificacion.fecha_leida) { navegar(); return; }

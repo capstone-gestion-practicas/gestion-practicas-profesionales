@@ -36,11 +36,8 @@ def docker(*args, source=None, check=True):
 
 
 class LocalPostgres:
-    def __init__(self, image, *, version_major=18, version_num=180006):
+    def __init__(self, image):
         self.image = image
-        self.database = 'ep04_integration'
-        self.version_major = version_major
-        self.version_num = version_num
         self.run_id = secrets.token_hex(12)
         self.name = 'ep04-integration-' + self.run_id
         self.network = self.name + '-net'
@@ -117,7 +114,7 @@ class LocalPostgres:
                              '--label',f'{LABEL}={self.run_id}',self.volume)
         container_id = self.create_resource('container',self.name,
             'create', '--pull=never', '--name', self.name, '--label', f'{LABEL}={self.run_id}',
-            '--network', self.network, '--mount', f'type=volume,source={self.volume},target=' + ('/var/lib/postgresql/data' if self.version_major < 18 else '/var/lib/postgresql'),
+            '--network', self.network, '--mount', f'type=volume,source={self.volume},target=/var/lib/postgresql',
             '-e', f'POSTGRES_PASSWORD={self.admin_password}', '-e', 'POSTGRES_DB=ep04_integration', self.image,
         )
         self.container_id = container_id
@@ -129,15 +126,12 @@ class LocalPostgres:
         else:
             raise RuntimeError('PostgreSQL local no quedó disponible')
         version = self.sql('SHOW server_version_num').stdout.strip()
-        if int(version)//10000 != self.version_major or (self.version_num is not None and int(version) != self.version_num):
-            raise RuntimeError('Version PostgreSQL incompatible con el laboratorio solicitado')
-        print('PostgreSQL ' + self.sql('SHOW server_version').stdout.strip() + '; recursos exclusivos:', self.name, flush=True)
+        if version != '180006':
+            raise RuntimeError('Esta suite requiere PostgreSQL 18.6; usar una imagen local compatible')
+        print('PostgreSQL 18.6; recursos exclusivos:', self.name, flush=True)
         self.host = json.loads(docker('inspect', container_id).stdout)[0]['NetworkSettings']['Networks'][self.network]['IPAddress']
         info = json.loads(docker('network', 'inspect', self.network).stdout)[0]
         bindings = json.loads(docker('inspect', container_id).stdout)[0]['HostConfig']['PortBindings']
-        mounted = json.loads(docker('inspect', container_id).stdout)[0]['Mounts']
-        if any(m['Type']=='volume' and m.get('Name')!=self.volume for m in mounted):
-            raise RuntimeError('Volumen adicional no registrado; detener laboratorio')
         if not info['Internal'] or bindings or not self.host:
             raise RuntimeError('El aislamiento Docker no cumple las condiciones requeridas')
         self.sql("""
@@ -173,7 +167,7 @@ class LocalPostgres:
 
     def sql(self, source, check=True):
         return docker('exec', '-i', self.container_id, 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1',
-                      '-U', 'postgres', '-d', self.database, source=source, check=check)
+                      '-U', 'postgres', '-d', 'ep04_integration', source=source, check=check)
 
     def close(self):
         failures = []
