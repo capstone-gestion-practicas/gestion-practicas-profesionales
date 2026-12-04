@@ -4,14 +4,14 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$backendDirectory = Join-Path $repositoryRoot 'PracticaLink\backend'
-$frontendDirectory = Join-Path $repositoryRoot 'PracticaLink\frontend'
+$backendDirectory = Join-Path $repositoryRoot 'src\backend'
+$frontendDirectory = Join-Path $repositoryRoot 'src\frontend'
 $pythonExecutable = Join-Path $backendDirectory '.venv\Scripts\python.exe'
 $backendEnvFile = Join-Path $backendDirectory '.env'
 $frontendModules = Join-Path $frontendDirectory 'node_modules'
 
 if (-not (Test-Path -LiteralPath $pythonExecutable)) {
-    throw 'No se encontró PracticaLink\backend\.venv\Scripts\python.exe. Crea el entorno virtual e instala requirements.txt.'
+    throw 'No se encontró src\backend\.venv\Scripts\python.exe. Crea el entorno virtual e instala requirements.txt.'
 }
 
 # Un entorno virtual puede conservar python.exe aunque la instalación de
@@ -25,7 +25,7 @@ if ($pythonExitCode -ne 0) {
     throw @'
 El entorno virtual de backend está roto o apunta a una instalación de Python que ya no existe.
 Instala Python y recrea el entorno con:
-  cd PracticaLink\backend
+  cd src\backend
   Remove-Item .venv -Recurse
   python -m venv .venv
   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -33,11 +33,11 @@ Instala Python y recrea el entorno con:
 }
 
 if (-not (Test-Path -LiteralPath $backendEnvFile)) {
-    throw 'No se encontró PracticaLink\backend\.env. Créalo desde .env.template antes de iniciar.'
+    throw 'No se encontró src\backend\.env. Créalo desde .env.template antes de iniciar.'
 }
 
 if (-not (Test-Path -LiteralPath $frontendModules)) {
-    throw 'No se encontró PracticaLink\frontend\node_modules. Ejecuta npm ci dentro del frontend.'
+    throw 'No se encontró src\frontend\node_modules. Ejecuta npm ci dentro del frontend.'
 }
 
 if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) {

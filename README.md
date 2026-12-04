@@ -38,14 +38,14 @@ Resumen del proceso:
 
 1. Instalar Git, Python 3.12, Node.js 20 LTS y npm.
 2. Clonar el repositorio y cambiar a la rama `develop`.
-3. Configurar el entorno virtual, las dependencias y el archivo `PracticaLink/backend/.env`.
-4. Iniciar el backend desde `PracticaLink/backend`:
+3. Configurar el entorno virtual, las dependencias y el archivo `src/backend/.env`.
+4. Iniciar el backend desde `src/backend`:
 
         ```powershell
         python -m uvicorn app.main:app --reload
         ```
 
-5. En una segunda terminal, instalar y ejecutar el frontend desde `PracticaLink/frontend`:
+5. En una segunda terminal, instalar y ejecutar el frontend desde `src/frontend`:
 
         ```powershell
         npm ci

@@ -4,11 +4,11 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$frontendDirectory = Join-Path $repositoryRoot 'PracticaLink\frontend'
+$frontendDirectory = Join-Path $repositoryRoot 'src\frontend'
 $frontendModules = Join-Path $frontendDirectory 'node_modules'
 
 if (-not (Test-Path -LiteralPath $frontendModules)) {
-    throw 'No se encontró node_modules. Ejecuta npm.cmd ci dentro de PracticaLink\frontend.'
+    throw 'No se encontró node_modules. Ejecuta npm.cmd ci dentro de src\frontend.'
 }
 
 if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) {

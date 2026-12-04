@@ -1,0 +1,18 @@
+{
+  "DEUDA_BACKEND.md": "403306a3ce2e4291baa7da8568857c742ad4ec0f4220fcb60d0fefd04a81b07d",
+  "README.md": "2ff92ec3da153613eaecd363fcbdc424fe585a7a0038aba1a2f16a6a9d3d017e",
+  "apply.py": "300b6d5395a0d568bad0989d28058e7f1601f707a1f6ce18f5c08166c5d89b82",
+  "backup.py": "becf63b9d7f994345d06eea9cfb5bb5c88b57492ec78f330982a1cf2aefb8dc9",
+  "common.py": "502a1227031d3f560e62fe36cf04551497e59c686dec344593b4ce37f55b4889",
+  "ensayo.py": "e616f42a60b7eaddab5786c63a65b5a90fc7d9ed82b6aff870786d52d7274532",
+  "ep06_01_compatible_roundtrip.sql": "5da1cffe3570af401a03d2f0265639251bd39ac0eb5e9230d3784803ad8897bc",
+  "identificar_servicio.py": "246b6a99d2e2ef04b6ffbdfb1754d39c902537297cf16625745268c50f8526a0",
+  "manifiesto.json": "5e34da628c6157c7f516d33c2f20fe183e5cb8d9effe6b52b1b88a3f801299f4",
+  "postflight.sql": "4b9e1c049e9c8c07f2479c2ac6f374b8fbedcda02f7c107c1c7bbcd2ef897cdb",
+  "preflight.py": "7668e111b5c725445f2925fa2ec41b236bf929ec0ebf473fe49d783f53293635",
+  "preparar_toc.py": "cfcd29c6f79ad71a9057208aab64ddcae9844c69ab2bfb9321d2835c1bdcc11b",
+  "runtime_principals.sql": "7949fae1a8bec17963629e995ab583cc55035d8415413fd77ee6e5ba068c8965",
+  "storage-private.json": "4c811911e6b5f172d3aba171e7c92b240fa645415e0cbcbca28b44c3bb01fd86",
+  "test_preparacion.py": "540aa26e2318716d2dbe0cd3ca978f1c4e670b775fedd4c063274ef00900ac01",
+  "verificar_restore.py": "37993c44c2fe7e2000c3a8e24b0faccbfe2464568a47872fe0426b43df0fc815"
+}
