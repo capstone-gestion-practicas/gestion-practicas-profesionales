@@ -1,0 +1,99 @@
+<section class="student-eai" aria-labelledby="eai-estudiante-titulo">
+
+  @if (avisoContextual(); as aviso) {
+    <div role="status" class="notice">
+      <p>Aviso de actividad #{{ aviso.actividad }} · evento #{{ aviso.evento }}. Se consulta su estado y acceso vigentes.</p>
+      <button type="button" [disabled]="bloqueado" (click)="abrirAvisoContextual(true)">Abrir actividad del aviso</button>
+    </div>
+  }
+  <header><h2 id="eai-estudiante-titulo">Entregas académicas</h2>
+    <p>Actividades de seguimiento programadas por tu docente. El informe final conserva su sección y evaluación independientes.</p></header>
+  @if (!autorizado) { <p role="alert">Necesitas una sesión Estudiante con perfil y práctica coincidentes para consultar esta sección.</p> }
+  @else {
+    <div class="actions">
+      <label for="eai-estudiante-filtro">Actividades</label>
+      <select id="eai-estudiante-filtro" [value]="filtro" [disabled]="bloqueado" (change)="filtrar($event)">
+        <option value="PUBLICADA">Publicadas</option><option value="CANCELADA">Canceladas</option>
+      </select>
+      <button type="button" [disabled]="cargandoLista || ocupado" (click)="cargar()">Actualizar actividades</button>
+    </div>
+    @if (cargandoLista) { <p role="status">Cargando actividades…</p> }
+    @if (errorLista) { <p role="alert">{{ errorLista }}</p><button type="button" [disabled]="cargandoLista || ocupado" (click)="cargar()">Reintentar actividades</button> }
+    @if (mensaje) { <p role="status" tabindex="-1" data-resultado-entrega>{{ mensaje }}</p> }
+    @if (errorEnvio) { <p role="alert" tabindex="-1" data-error-entrega>{{ errorEnvio }}</p> }
+    @if (pendiente; as intento) {
+      <div class="notice">
+        <p>Intento conservado para actividad #{{ intento.actividad }}: {{ intento.nombre }}.</p>
+        @if (intento.fase === 'CONFIRMADA') {
+          <p>La entrega está confirmada. Solo falta actualizar la consulta; no volveremos a subir el archivo.</p>
+        } @else {
+          <p>La reserva y la confirmación se verifican en el servidor. No cambies el archivo mientras el resultado esté pendiente.</p>
+        }
+        @if (estadoReserva?.estado === 'RESERVADA') { <p>Reserva pendiente hasta {{ fecha(estadoReserva?.vence ?? null) }} (Santiago). Solo el servidor determina su vigencia.</p> }
+        <div class="actions">
+          <button type="button" [disabled]="ocupado || cargandoDetalle" (click)="recuperar()">{{ intento.fase === 'CONFIRMADA' ? 'Reintentar consulta' : 'Consultar estado del intento' }}</button>
+          @if (permiteReintento && intento.fase !== 'CONFIRMADA') {
+            <button type="button" [disabled]="ocupado || denegado" (click)="repetir()">Reenviar el mismo archivo y clave</button>
+          }
+        </div>
+      </div>
+    }
+    @if (ocupado) {
+      <p role="status">{{ pendiente?.fase === 'ENVIANDO' ? 'Enviando y verificando la entrega…' : 'Consultando el estado…' }}</p>
+      @if (progreso !== null) { <progress max="100" [value]="progreso" aria-label="Progreso de subida"></progress><span>{{ progreso }} % transferido; falta confirmar en el servidor.</span> }
+    }
+    <div class="workspace">
+      <div>
+        @if (pagina; as page) {
+          <p class="muted">{{ page.items.length }} actividades en esta página; no es un total global.</p>
+          <ul class="activities" aria-label="Actividades académicas" [attr.aria-busy]="cargandoLista">
+            @for (item of page.items; track item.id_actividad) {
+              <li [class.selected]="seleccion === item.id_actividad">
+                <button type="button" [disabled]="bloqueado" aria-controls="eai-estudiante-detalle" [attr.aria-pressed]="seleccion === item.id_actividad"
+                  (click)="seleccionar(item.id_actividad)">{{ item.titulo }} · #{{ item.id_actividad }}</button>
+                <p>{{ item.estado === 'CANCELADA' ? 'Cancelada · solo consulta' : resumen(item) }}</p>
+                <p>Apertura: {{ fecha(item.apertura) }}<br>Plazo: {{ fecha(item.plazo) }} (Santiago)</p>
+              </li>
+            } @empty { @if (!cargandoLista && !errorLista) { <li>No hay actividades en esta página para el filtro seleccionado.</li> } }
+          </ul>
+        }
+        @if (offset > 0 || pagina?.hay_mas) {
+          <nav aria-label="Páginas de actividades" class="actions">
+            <button type="button" [disabled]="offset === 0 || cargandoLista || bloqueado" (click)="paginar(-1)">Anterior</button>
+            <span>Página {{ offset / 20 + 1 }}</span>
+            <button type="button" [disabled]="!pagina?.hay_mas || cargandoLista || bloqueado" (click)="paginar(1)">Siguiente</button>
+          </nav>
+        }
+      </div>
+      <div id="eai-estudiante-detalle">
+        @if (cargandoDetalle) { <p role="status">Cargando actividad…</p> }
+        @if (errorDetalle) { <p role="alert">{{ errorDetalle }}</p><button type="button" [disabled]="ocupado || cargandoDetalle" (click)="cargarDetalle()">Reintentar detalle</button> }
+        @if (detalle; as d) {
+          <h3 tabindex="-1" data-titulo-actividad>{{ d.actividad.titulo }}</h3>
+          <p>{{ d.actividad.estado === 'CANCELADA' ? 'Actividad cancelada' : resumen(d) }}</p>
+          <p class="text">{{ d.actividad.instrucciones }}</p>
+          <p>Apertura: {{ fecha(d.actividad.apertura) }} · Plazo: {{ fecha(d.actividad.plazo) }} (Santiago)</p>
+          <p class="muted">{{ situacionTemporal(d.actividad.apertura, d.actividad.plazo) }}. Es orientativo: el servidor comprueba apertura y plazo al recibir y confirmar el archivo.</p>
+          @if (d.resultado_vigente?.observaciones) { <p class="notice text">Observaciones: {{ d.resultado_vigente?.observaciones }}</p> }
+          @if (estadoPractica !== 'EN_CURSO') { <p>La práctica permite solo consulta; no está en curso.</p> }
+          @if (d.actividad.estado === 'CANCELADA') { <p>Esta actividad no admite entregas ni reenvíos.</p> }
+          @if (puedePreparar || pendiente) {
+            <form (submit)="$event.preventDefault(); entregar()" [attr.aria-busy]="ocupado">
+              <fieldset [disabled]="!puedePreparar">
+                <legend>{{ d.entrega_vigente ? 'Corregir y reenviar' : 'Primera entrega' }}</legend>
+                <label for="eai-estudiante-archivo">Documento PDF o DOCX</label>
+                <input id="eai-estudiante-archivo" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  aria-describedby="eai-estudiante-ayuda" (change)="elegirArchivo($event)">
+                <p id="eai-estudiante-ayuda" class="muted">Máximo 10 MiB. El servidor valida el contenido; cambiar la extensión no convierte el documento.</p>
+                @if (archivo) { <p>Seleccionado: {{ archivo.name }} · {{ tamano(archivo.size) }}</p> }
+                <button class="primary" type="submit" [disabled]="!archivo">Verificar plazo y entregar</button>
+              </fieldset>
+            </form>
+          }
+          <app-eai-revision [idPractica]="idPractica" [estadoPractica]="estadoPractica" [detalle]="d" [estudiante]="true"
+            [gestionBloqueada]="true" (actualizado)="actualizarConsulta($event)" (requiereActualizar)="invalidarDetalle()" (accesoDenegado)="denegar()" />
+        } @else if (!cargandoDetalle && !errorDetalle) { <p>Selecciona una actividad para consultar sus instrucciones, documentos y observaciones.</p> }
+      </div>
+    </div>
+  }
+</section>

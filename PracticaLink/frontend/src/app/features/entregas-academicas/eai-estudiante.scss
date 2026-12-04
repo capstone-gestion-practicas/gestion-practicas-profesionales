@@ -1,0 +1,14 @@
+@use './eai-controles';
+:host { display: block; margin: 20px 0; color: var(--color-text); }
+.student-eai { padding: 18px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-surface); }
+h2 { font-size: 20px; margin: 0 0 10px; } h3 { font-size: 18px; }
+p, h2, h3, li { overflow-wrap: anywhere; } p { margin: 8px 0; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px; }
+.workspace > * { min-width: 0; } .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.activities { list-style: none; padding: 0; margin: 0; } li { padding: 10px; border-bottom: 1px solid var(--color-border); }
+.selected { background: var(--color-success-soft); border-inline-start: 4px solid var(--color-primary); }
+.notice { padding: 10px; border-radius: 8px; background: var(--color-warning-soft); color: var(--color-warning-on); margin: 10px 0; }
+.text { white-space: pre-wrap; } .muted { color: var(--color-neutral-on); font-size: 14px; }
+form { margin: 14px 0; } [tabindex='-1']:focus { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+progress { max-width: 100%; }
+@media (max-width: 800px) { .workspace { grid-template-columns: minmax(0, 1fr); } .student-eai { padding: 12px; } }

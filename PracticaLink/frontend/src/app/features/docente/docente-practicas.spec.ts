@@ -5,6 +5,8 @@ import { Subject, of, throwError } from 'rxjs';
 import { SesionService } from '../../core/session/sesion.service';
 import { DocentePracticas } from './docente-practicas';
 import { DocenteService, PracticaDocente } from './docente.service';
+import { AuthStore } from '../../core/store/auth.store';
+import { EaiService } from '../entregas-academicas/eai.service';
 
 describe('Prácticas asignadas al DOCENTE', () => {
   let fixture: ComponentFixture<DocentePracticas>;
@@ -18,12 +20,22 @@ describe('Prácticas asignadas al DOCENTE', () => {
   const conInforme = (datos: Partial<PracticaDocente>): PracticaDocente => ({ ...practica, ...datos });
 
   async function montar(id: string | null = null): Promise<void> {
+    const eai = jasmine.createSpyObj<EaiService>('EaiService', ['listar', 'pendiente', 'pendienteRevision', 'archivoPendiente']);
+    eai.listar.and.returnValue(of({ items: [], limit: 20, offset: 0, hay_mas: false }));
+    eai.pendiente.and.returnValue(null);
+    eai.pendienteRevision.and.returnValue(null);
+    eai.archivoPendiente.and.returnValue(null);
     await TestBed.configureTestingModule({ imports: [DocentePracticas], providers: [
       provideRouter([]),
       { provide: DocenteService, useValue: api },
+      { provide: EaiService, useValue: eai },
       { provide: SesionService, useValue: jasmine.createSpyObj<SesionService>('SesionService', ['cerrar']) },
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap(id === null ? {} : { id }) } } }
     ] }).compileComponents();
+    TestBed.inject(AuthStore).setContexto({
+      usuario: { id_usuario: 3, nombre: 'Docente', apellido: 'Sintético', correo: 'docente@example.test' },
+      roles: ['DOCENTE'], perfil: null, practica_actual: null
+    });
     fixture = TestBed.createComponent(DocentePracticas);
     fixture.detectChanges();
   }

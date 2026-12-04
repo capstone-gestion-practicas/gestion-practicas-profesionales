@@ -1,0 +1,115 @@
+<section aria-labelledby="eai-documentos" class="documents">
+  <h3 id="eai-documentos">Documentos y revisión de la actividad</h3>
+  <p class="muted">La aprobación de este seguimiento no aprueba el informe final ni habilita el cierre de la práctica.</p>
+  @if (cargandoDetalle) { <p role="status">Actualizando documento y revisión vigente…</p> }
+  @if (errorDetalle) { <p role="alert">{{ errorDetalle }}</p> }
+  @if (!actual || errorDetalle || !coherente) {
+    <p>No se puede confirmar el documento y su revisión vigente. Las acciones permanecen bloqueadas.</p>
+    <button type="button" [disabled]="cargandoDetalle || enviando || !autorizadoLectura" (click)="actualizar()">Reintentar detalle académico</button>
+  }
+  @if (mensaje) { <p role="status" tabindex="-1" data-resultado-revision>{{ mensaje }}</p> }
+  @if (errorOperacion) { <p role="alert" tabindex="-1" data-error-revision>{{ errorOperacion }}</p> }
+  @if (intento; as pending) {
+    <div class="notice">
+      <p>Revisión pendiente de confirmar para la actividad #{{ pending.actividad }}, documento #{{ pending.entrega.id_documento }}, versión {{ pending.entrega.version }}.</p>
+      <p>Consultar el estado no confirma por sí solo una resolución. El reenvío conserva exactamente la operación y su clave original.</p>
+      <div class="actions">
+        <button type="button" [disabled]="enviando || cargandoDetalle || !docente" (click)="actualizar()">Consultar estado actual</button>
+        <button type="button" [disabled]="enviando || denegado || !actual || !docente" (click)="repetir()">Recuperar con el mismo envío</button>
+      </div>
+    </div>
+  }
+  @if (enviando) { <p role="status">Confirmando operación de revisión… No vuelvas a enviarla.</p> }
+  @if (actual && coherente) {
+    @if (vigente; as entrega) {
+      <dl>
+        <div><dt>Entrega vigente</dt><dd>Versión {{ entrega.version }} · {{ entrega.formato }} · Documento #{{ entrega.id_documento }}</dd></div>
+        <div><dt>Archivo</dt><dd>{{ entrega.nombre }} · {{ tamano(entrega.tamano) }}</dd></div>
+        <div><dt>Estado documental</dt><dd>Confirmada el {{ fecha(entrega.confirmada) }}</dd></div>
+        <div><dt>Revisión vigente</dt><dd>{{ actual.revision_activa ? etiqueta(actual.revision_activa) : actual.resultado_vigente ? etiqueta(actual.resultado_vigente) : 'Pendiente de revisión' }}</dd></div>
+      </dl>
+      @if (actual.resultado_vigente?.observaciones) { <p class="text">{{ actual.resultado_vigente?.observaciones }}</p> }
+      <button type="button" [disabled]="enviando || !!intento" [attr.aria-pressed]="versionSeleccionada === entrega.version" (click)="seleccionar(entrega.version)">Seleccionar versión vigente ({{ entrega.version }})</button>
+    } @else { <p>El estudiante todavía no tiene entregas confirmadas para esta actividad.</p> }
+    @if (seleccionada; as version) {
+      <div class="download">
+        <p>Documento seleccionado: {{ version.nombre }} · v{{ version.version }} · {{ version.formato }}</p>
+        <button type="button" [disabled]="descargando" (click)="descargar()">{{ descargando ? 'Descargando…' : 'Descargar versión ' + version.version }}</button>
+        @if (errorArchivo) { <p role="alert">{{ errorArchivo }} Reintenta la descarga con el botón anterior.</p> }
+      </div>
+    }
+    @if (vigente && versionSeleccionada !== vigente.version) { <p class="notice">Estás consultando una versión histórica. Para revisar, selecciona la versión vigente.</p> }
+    @if (puedeIniciar) { <button type="button" class="primary" (click)="iniciar()">Iniciar revisión de la versión {{ vigente?.version }}</button> }
+    @if (actual.revision_activa && !puedeResolver && !intento && !enviando) {
+      <p>La revisión solo puede resolverse por su docente responsable, sobre la versión vigente y con la práctica en curso.</p>
+    }
+    @if (puedeResolver || confirmarResolucion || form.dirty) {
+      <form [formGroup]="form" (ngSubmit)="revisarResolucion()" novalidate [attr.aria-busy]="enviando">
+        <fieldset [disabled]="!puedeResolver">
+          <legend>Resolver revisión de la versión {{ vigente?.version }}</legend>
+          <label for="eai-resultado-revision">Resultado</label>
+          <select id="eai-resultado-revision" formControlName="resultado" required aria-describedby="eai-resultado-error"
+            [attr.aria-invalid]="form.controls.resultado.touched && form.controls.resultado.invalid">
+            <option value="">Selecciona el resultado</option><option value="APROBADO">Aprobado</option><option value="CON_OBSERVACIONES">Con observaciones</option>
+          </select>
+          @if (form.controls.resultado.touched && form.controls.resultado.invalid) { <p id="eai-resultado-error" class="field-error">Selecciona un resultado.</p> }
+          <label for="eai-observaciones-revision">Observaciones {{ form.controls.resultado.value === 'CON_OBSERVACIONES' ? '(obligatorias)' : '(opcionales)' }}</label>
+          <textarea id="eai-observaciones-revision" rows="4" maxlength="2000" formControlName="observaciones" aria-describedby="eai-observaciones-error"
+            [attr.aria-required]="form.controls.resultado.value === 'CON_OBSERVACIONES'" [attr.aria-invalid]="form.controls.observaciones.touched && (form.controls.observaciones.invalid || form.hasError('observacionesObligatorias'))"></textarea>
+          @if (form.controls.observaciones.touched && (form.controls.observaciones.invalid || form.hasError('observacionesObligatorias'))) { <p id="eai-observaciones-error" class="field-error">Indica observaciones con contenido, de hasta 2000 caracteres.</p> }
+          <button type="submit">Revisar resolución</button>
+          @if (confirmarResolucion) {
+            <div class="notice">
+              <p>Confirmar {{ form.controls.resultado.value === 'APROBADO' ? 'aprobación' : 'observaciones' }} de la versión {{ vigente?.version }}, documento #{{ vigente?.id_documento }}.</p>
+              <p class="text">{{ form.controls.observaciones.value.trim() || 'Sin observaciones.' }}</p>
+              <p>Una actividad aprobada no puede reabrirse. No modifica la aprobación del informe final.</p>
+              <button class="primary" type="button" data-confirmar-resolucion (click)="resolver()">Confirmar resolución</button>
+            </div>
+          }
+        </fieldset>
+      </form>
+    }
+  }
+  <details open>
+    <summary>Versiones del documento</summary>
+    @if (cargandoVersiones) { <p role="status">Cargando versiones…</p> }
+    @if (errorVersiones) { <p role="alert">{{ errorVersiones }}</p><button type="button" [disabled]="cargandoVersiones || enviando" (click)="cargarVersiones()">Reintentar versiones</button> }
+    @if (versiones; as page) {
+      <p class="muted">{{ page.items.length }} documentos en esta página; no es un total global.</p>
+      <ol class="history" aria-label="Versiones confirmadas" [attr.aria-busy]="cargandoVersiones">
+        @for (version of page.items; track version.version) {
+          <li>
+            <button type="button" [disabled]="enviando || !!intento || !coherente" [attr.aria-pressed]="versionSeleccionada === version.version" (click)="seleccionar(version.version)">Seleccionar v{{ version.version }} · {{ version.nombre }}</button>
+            <p>{{ version.formato }} · Confirmada {{ fecha(version.confirmada) }} · Documento #{{ version.id_documento }}</p>
+            <p>{{ version.revision ? etiqueta(version.revision) : 'Sin revisión' }}</p>
+          </li>
+        } @empty { @if (!cargandoVersiones && !errorVersiones) { <li>No hay documentos en esta página.</li> } }
+      </ol>
+    }
+    @if (offsetVersiones > 0 || versiones?.hay_mas) {
+      <nav aria-label="Páginas de versiones" class="actions"><button type="button" [disabled]="offsetVersiones === 0 || cargandoVersiones || enviando" (click)="paginar('versiones', -1)">Anterior</button>
+        <span>Página {{ offsetVersiones / 20 + 1 }}</span><button type="button" [disabled]="!versiones?.hay_mas || cargandoVersiones || enviando" (click)="paginar('versiones', 1)">Siguiente</button></nav>
+    }
+  </details>
+  <details open>
+    <summary>Historial de revisiones y decisiones</summary>
+    @if (cargandoRevisiones) { <p role="status">Cargando revisiones…</p> }
+    @if (errorRevisiones) { <p role="alert">{{ errorRevisiones }}</p><button type="button" [disabled]="cargandoRevisiones || enviando" (click)="cargarRevisiones()">Reintentar revisiones</button> }
+    @if (revisiones; as page) {
+      <p class="muted">{{ page.items.length }} revisiones en esta página; no es un total global.</p>
+      <ol class="history" aria-label="Decisiones docentes" [attr.aria-busy]="cargandoRevisiones">
+        @for (revision of page.items; track revision.id_revision) {
+          <li><p><strong>{{ etiqueta(revision) }}</strong> · v{{ revision.version }} · Documento #{{ revision.id_documento }} · Docente #{{ revision.id_docente }}</p>
+            <p>Inicio: {{ fecha(revision.inicio) }} · Término: {{ fecha(revision.termino) }}</p>
+            @if (revision.observaciones) { <p class="text">{{ revision.observaciones }}</p> }
+            @if (revision.motivo) { <p class="text">Motivo: {{ revision.motivo }}</p> }
+          </li>
+        } @empty { @if (!cargandoRevisiones && !errorRevisiones) { <li>No hay revisiones en esta página.</li> } }
+      </ol>
+    }
+    @if (offsetRevisiones > 0 || revisiones?.hay_mas) {
+      <nav aria-label="Páginas de revisiones" class="actions"><button type="button" [disabled]="offsetRevisiones === 0 || cargandoRevisiones || enviando" (click)="paginar('revisiones', -1)">Anterior</button>
+        <span>Página {{ offsetRevisiones / 20 + 1 }}</span><button type="button" [disabled]="!revisiones?.hay_mas || cargandoRevisiones || enviando" (click)="paginar('revisiones', 1)">Siguiente</button></nav>
+    }
+  </details>
+</section>

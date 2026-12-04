@@ -39,6 +39,7 @@
           <app-informe-final [idPractica]="item.id_practica" [docente]="true" />
         </div>
       </div>
+      <app-eai-docente [idPractica]="item.id_practica" [estadoPractica]="item.estado" />
     } @else if (practicas.length === 0) {
       <div class="state state--card empty-state">
         <p class="empty-title">Todavía no tienes prácticas asignadas</p>

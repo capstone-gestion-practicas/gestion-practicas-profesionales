@@ -68,6 +68,9 @@ const PRESENTACION_POR_TIPO: Readonly<Record<string, PresentacionNotificacion>> 
   INFORME_FINAL_EVALUADO: {
     ...ESTADO, etiqueta: 'Evaluación del informe', icono: 'document-text-outline', accion: null
   },
+  ENTREGA_ACADEMICA_PUBLICADA: { ...GENERAL, etiqueta: 'Actividad académica', icono: 'document-text-outline', accion: null },
+  ENTREGA_ACADEMICA_ENTREGADA: { ...GENERAL, etiqueta: 'Entrega académica', icono: 'document-text-outline', accion: null },
+  ENTREGA_ACADEMICA_REVISADA: { ...GENERAL, etiqueta: 'Revisión académica', icono: 'document-text-outline', accion: null },
   MENSAJE_GESTOR: { ...GENERAL, icono: 'megaphone-outline', accion: null }
 };
 

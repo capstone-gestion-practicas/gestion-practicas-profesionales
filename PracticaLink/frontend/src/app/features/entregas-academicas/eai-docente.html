@@ -1,0 +1,147 @@
+<section aria-labelledby="eai-heading" class="eai">
+
+  @if (avisoContextual(); as aviso) {
+    <div role="status" class="notice">
+      <p>Aviso de actividad #{{ aviso.actividad }} · evento #{{ aviso.evento }}. Se consulta su estado y acceso vigentes.</p>
+      <button type="button" [disabled]="bloqueado" (click)="abrirAvisoContextual(true)">Abrir actividad del aviso</button>
+    </div>
+  }
+  <header>
+    <div><h2 id="eai-heading">Entregas académicas</h2>
+      <p>Actividades individuales de esta práctica. No sustituyen el informe final ni bloquean el cierre.</p></div>
+    @if (puedeGestionar) {
+      <button type="button" data-gestion [disabled]="bloqueado" (click)="abrir('CREAR')">Crear borrador</button>
+    }
+  </header>
+  @if (!docente) {
+    <p role="alert">Esta sección requiere una sesión con rol Docente.</p>
+  } @else {
+    @if (estadoPractica !== 'EN_CURSO') { <p class="notice">Solo consulta: la práctica no está en curso.</p> }
+    <div class="toolbar">
+      <label for="eai-filtro">Publicación</label>
+      <select id="eai-filtro" [value]="filtro" [disabled]="bloqueado" (change)="filtrar($event)">
+        <option value="">Todas</option><option value="BORRADOR">Borradores</option>
+        <option value="PUBLICADA">Publicadas</option><option value="CANCELADA">Canceladas</option>
+      </select>
+      <button type="button" [disabled]="cargando || guardando" (click)="cargar()">Actualizar listado</button>
+    </div>
+    @if (cargando) { <p role="status">Cargando actividades…</p> }
+    @if (errorLista) { <div role="alert"><p>{{ errorLista }}</p><button type="button" [disabled]="cargando || guardando" (click)="cargar()">Reintentar listado</button>
+      @if (offset > 0) { <button type="button" [disabled]="cargando || bloqueado" (click)="paginar(-1)">Volver a la página anterior</button> }
+    </div> }
+    @if (mensaje) { <p role="status" tabindex="-1" data-resultado>{{ mensaje }}</p> }
+    @if (errorOperacion) { <p role="alert" tabindex="-1" data-error-operacion>{{ errorOperacion }}</p> }
+    @if (intento) {
+      <div class="notice">
+        <p>Hay una operación pendiente de confirmación. Se conservan su clave y sus datos durante esta sesión de navegación.</p>
+        <button type="button" [disabled]="guardando" (click)="recuperar()">Recuperar resultado</button>
+        @if (permiteRepetir) { <button type="button" [disabled]="guardando" (click)="repetir()">Reintentar el mismo envío</button> }
+      </div>
+    }
+    @if (guardando) { <p role="status">Verificando la operación… No vuelvas a enviarla.</p> }
+    @if (revisionPendiente && !detalle) {
+      <p class="notice">Hay una revisión pendiente de confirmación en la actividad #{{ revisionPendiente.actividad }}. Recupera el acceso al detalle para verificarla.</p>
+    }
+    <div class="workspace">
+      <div>
+        @if (paginaVisible; as page) {
+          <p class="muted">{{ page.items.length }} actividades en esta página. No representa el total de la práctica.</p>
+          <ul class="activities" aria-label="Actividades de la práctica" [attr.aria-busy]="cargando">
+            @for (item of page.items; track item.id_actividad) {
+              <li [class.selected]="seleccion === item.id_actividad">
+                <button class="activity-title" type="button" aria-controls="eai-context" [disabled]="bloqueado" [attr.aria-pressed]="seleccion === item.id_actividad"
+                  (click)="seleccionar(item.id_actividad)">{{ item.titulo }} · #{{ item.id_actividad }}</button>
+                <span class="badge" [class.published]="item.estado === 'PUBLICADA'">{{ estado(item.estado) }}</span>
+                <p>{{ resumen(item) }}</p>
+                <dl><div><dt>Apertura</dt><dd>{{ fecha(item.apertura) }}</dd></div>
+                  <div><dt>Plazo</dt><dd>{{ fecha(item.plazo) }}</dd></div></dl>
+              </li>
+            } @empty {
+              @if (!cargando && !errorLista) { <li>No hay actividades en esta página para la publicación seleccionada.</li> }
+            }
+          </ul>
+          @if (offset > 0 || page.hay_mas) {
+            <nav class="toolbar" aria-label="Páginas de actividades">
+              <button type="button" [disabled]="offset === 0 || cargando || bloqueado" (click)="paginar(-1)">Anterior</button>
+              <span>Página {{ offset / 20 + 1 }}</span>
+              <button type="button" [disabled]="!page.hay_mas || cargando || bloqueado" (click)="paginar(1)">Siguiente</button>
+            </nav>
+          }
+        }
+      </div>
+      <div class="context" id="eai-context">
+        @if (cargandoDetalle) { <p role="status">Cargando detalle académico…</p> }
+        @if (errorDetalle) { <div role="alert"><p>{{ errorDetalle }}</p><button type="button" [disabled]="guardando || cargandoDetalle" (click)="cargarDetalle()">Actualizar detalle</button></div> }
+        @if (detalle; as detail) {
+          <h3 tabindex="-1" data-detalle-titulo>{{ detail.actividad.titulo }}</h3>
+          <p>{{ estado(detail.actividad.estado) }} · {{ resumen(detail) }} · Revisión de programación {{ detail.actividad.revision_config }}</p>
+          <p class="instructions">{{ detail.actividad.instrucciones }}</p>
+          <p>Apertura: {{ fecha(detail.actividad.apertura) }} · Plazo: {{ fecha(detail.actividad.plazo) }} (Santiago)</p>
+          @if (editable) {
+            <div class="actions" role="group" aria-label="Gestionar actividad">
+              @if (detail.actividad.estado === 'BORRADOR') {
+                <button type="button" [disabled]="bloqueado" (click)="abrir('CONFIGURAR')">Editar borrador</button>
+                <button type="button" [disabled]="bloqueado" (click)="abrir('PUBLICAR')">Publicar</button>
+              }
+              @if (detail.actividad.estado === 'PUBLICADA') { <button type="button" [disabled]="bloqueado" (click)="abrir('PRORROGAR')">Prorrogar</button> }
+              <button class="danger" type="button" [disabled]="bloqueado" (click)="abrir('CANCELAR')">Cancelar actividad</button>
+            </div>
+          }
+          <app-eai-revision [idPractica]="idPractica" [estadoPractica]="estadoPractica" [detalle]="detail"
+            [gestionBloqueada]="guardando || intento !== null || modo !== null || denegado || cargandoDetalle || !!errorDetalle"
+            (actualizado)="actualizarRevision($event)" (requiereActualizar)="marcarRevisionObsoleta()" (accesoDenegado)="denegarRevision()" />
+        } @else if (!cargandoDetalle && !errorDetalle && !modo) { <p>Selecciona una actividad para consultar sus instrucciones y operaciones.</p> }
+        @if (modo) {
+          <form (ngSubmit)="guardar()" [formGroup]="form" novalidate [attr.aria-busy]="guardando">
+            <h3 tabindex="-1">{{ modo === 'CREAR' ? 'Nuevo borrador' : modo === 'CONFIGURAR' ? 'Editar borrador' : modo === 'PUBLICAR' ? 'Confirmar publicación' : modo === 'PRORROGAR' ? 'Prórroga del plazo' : 'Confirmar cancelación' }}</h3>
+            <fieldset [disabled]="bloqueado || !puedeGestionar">
+              <legend>Programación individual</legend>
+              @if (modo === 'CREAR' || modo === 'CONFIGURAR') {
+                <label for="eai-titulo">Título</label>
+                <input id="eai-titulo" formControlName="titulo" maxlength="150" required aria-describedby="eai-titulo-error" [attr.aria-invalid]="form.controls.titulo.touched && form.controls.titulo.invalid">
+                @if (form.controls.titulo.touched && form.controls.titulo.invalid) { <p id="eai-titulo-error" class="field-error">Escribe un título de 1 a 150 caracteres, sin espacios solamente.</p> }
+                <label for="eai-instrucciones">Instrucciones</label>
+                <textarea id="eai-instrucciones" formControlName="instrucciones" maxlength="2000" rows="4" required aria-describedby="eai-instrucciones-error" [attr.aria-invalid]="form.controls.instrucciones.touched && form.controls.instrucciones.invalid"></textarea>
+                @if (form.controls.instrucciones.touched && form.controls.instrucciones.invalid) { <p id="eai-instrucciones-error" class="field-error">Escribe instrucciones de 1 a 2000 caracteres.</p> }
+              }
+              @if (modo === 'CREAR' || modo === 'CONFIGURAR' || modo === 'PRORROGAR') {
+                <p id="eai-zona" class="muted">Todas las fechas y horas corresponden a America/Santiago.</p>
+                @if (modo !== 'PRORROGAR') {
+                  <label for="eai-apertura">Apertura</label>
+                  <input type="datetime-local" step="1" id="eai-apertura" formControlName="apertura" required aria-describedby="eai-zona eai-apertura-error" [attr.aria-invalid]="form.controls.apertura.touched && !instante('apertura')">
+                  @if (form.controls.apertura.touched && !instante('apertura')) { <p id="eai-apertura-error" class="field-error">Indica una apertura válida en Santiago. Si la hora se repite, elige su offset.</p> }
+                  @if (candidatos('apertura').length > 1) {
+                    <label for="eai-apertura-offset">Offset de apertura (hora repetida)</label>
+                    <select id="eai-apertura-offset" formControlName="aperturaInstante"><option value="">Selecciona un offset</option>
+                      @for (opcion of candidatos('apertura'); track opcion) { <option [value]="opcion">{{ offsetFecha(opcion) }}</option> }
+                    </select>
+                  }
+                }
+                <label for="eai-plazo">Plazo</label>
+                <input type="datetime-local" step="1" id="eai-plazo" formControlName="plazo" required aria-describedby="eai-zona eai-plazo-error" [attr.aria-invalid]="form.controls.plazo.touched && !instante('plazo')">
+                @if (form.controls.plazo.touched && !instante('plazo')) { <p id="eai-plazo-error" class="field-error">Indica un plazo válido en Santiago. Si la hora se repite, elige su offset.</p> }
+                @if (candidatos('plazo').length > 1) {
+                  <label for="eai-plazo-offset">Offset del plazo (hora repetida)</label>
+                  <select id="eai-plazo-offset" formControlName="plazoInstante"><option value="">Selecciona un offset</option>
+                    @for (opcion of candidatos('plazo'); track opcion) { <option [value]="opcion">{{ offsetFecha(opcion) }}</option> }
+                  </select>
+                }
+              }
+              @if (modo === 'PRORROGAR' || modo === 'CANCELAR') {
+                <label for="eai-motivo">Motivo obligatorio</label>
+                <textarea id="eai-motivo" formControlName="motivo" maxlength="2000" rows="3" required aria-describedby="eai-motivo-error" [attr.aria-invalid]="form.controls.motivo.touched && form.controls.motivo.invalid"></textarea>
+                @if (form.controls.motivo.touched && form.controls.motivo.invalid) { <p id="eai-motivo-error" class="field-error">Indica un motivo de 1 a 2000 caracteres.</p> }
+              }
+              @if (modo === 'PUBLICAR') { <p>Se publicará «{{ detalle?.actividad?.titulo }}». La apertura quedará fija; solo podrás ampliar el plazo con motivo.</p> }
+              @if (modo === 'CANCELAR') { <p>La cancelación quedará auditada y no permite reabrir la actividad.</p> }
+              <div class="actions">
+                <button type="submit" class="primary">{{ modo === 'CREAR' || modo === 'CONFIGURAR' ? 'Guardar borrador' : modo === 'PUBLICAR' ? 'Confirmar publicación' : modo === 'PRORROGAR' ? 'Confirmar prórroga' : 'Confirmar cancelación' }}</button>
+                <button type="button" (click)="cerrarFormulario()">Volver sin guardar</button>
+              </div>
+            </fieldset>
+          </form>
+        }
+      </div>
+    </div>
+  }
+</section>

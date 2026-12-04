@@ -7,6 +7,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { PracticaService } from '../../../core/services/practica.service';
 import { AuthStore } from '../../../core/store/auth.store';
 import { StudentPractice } from './student-practice';
+import { EaiService } from '../../entregas-academicas/eai.service';
 
 describe('StudentPractice', () => {
   let fixture: ComponentFixture<StudentPractice>;
@@ -60,6 +61,7 @@ describe('StudentPractice', () => {
       imports: [StudentPractice],
       providers: [
         AuthStore,
+        { provide: EaiService, useValue: { listar: () => of({ items: [], limit: 20, offset: 0, hay_mas: false }), archivoPendiente: () => null } },
         { provide: PracticaService, useValue: practicaService },
         { provide: AuthService, useValue: authService }
       ]
@@ -122,7 +124,7 @@ describe('StudentPractice', () => {
     authService.obtenerContexto.and.returnValue(of(contextoBase));
     TestBed.configureTestingModule({
       imports: [StudentPractice],
-      providers: [AuthStore, { provide: PracticaService, useValue: practicaService }, { provide: AuthService, useValue: authService }]
+      providers: [AuthStore, { provide: EaiService, useValue: { listar: () => of({ items: [], limit: 20, offset: 0, hay_mas: false }), archivoPendiente: () => null } }, { provide: PracticaService, useValue: practicaService }, { provide: AuthService, useValue: authService }]
     });
     authStore = TestBed.inject(AuthStore);
     authStore.setContexto(contextoBase);

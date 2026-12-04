@@ -1,6 +1,8 @@
 export interface Notificacion {
   id_notificacion: number;
   id_practica: number | null;
+  id_actividad_academica?: number | null;
+  id_evento_academico?: number | null;
   tipo: 'NUEVA_PRACTICA' | 'CAMBIO_ESTADO' | string;
   titulo: string;
   mensaje: string;
