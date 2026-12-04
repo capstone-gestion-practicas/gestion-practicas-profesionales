@@ -66,6 +66,32 @@ REL_TYPES.update({R + '/officeDocument': {MAIN}, R + '/image': {'image/png', 'im
  R + '/extended-properties': {'application/vnd.openxmlformats-officedocument.extended-properties+xml'},
  R + '/custom-properties': {'application/vnd.openxmlformats-officedocument.custom-properties+xml'}})
 HYPERLINK = R + '/hyperlink'
+EFFECTS = 'application/vnd.ms-word.stylesWithEffects+xml'
+STYLE_ELEMENTS = frozenset('''
+    styles docDefaults latentStyles style b bCs basedOn bottom color contextualSpacing
+    i iCs ilvl ind insideH insideV keepLines keepNext kern lang left link lsdException
+    name next numId numPr outlineLvl pBdr pPr pPrDefault qFormat rFonts rPr rPrDefault
+    right rsid semiHidden shd smallCaps spacing sz szCs tab tabs tblBorders tblCellMar
+    tblInd tblPr tblStyleColBandSize tblStylePr tblStyleRowBandSize tcBorders tcPr top
+    u uiPriority unhideWhenUsed
+'''.split())
+BIB = 'http://schemas.openxmlformats.org/officeDocument/2006/bibliography'
+DS = 'http://schemas.openxmlformats.org/officeDocument/2006/customXml'
+MATH = 'http://schemas.openxmlformats.org/officeDocument/2006/math'
+PROPS = 'application/vnd.openxmlformats-officedocument.customXmlProperties+xml'
+# Package paths and relationship owners are part of this narrow compatibility profile.
+PART_LINKS = {
+    'word/stylesWithEffects.xml': ('word/document.xml', 'http://schemas.microsoft.com/office/2007/relationships/stylesWithEffects', EFFECTS),
+    'customXml/item1.xml': ('word/document.xml', R + '/customXml', 'application/xml'),
+    'customXml/itemProps1.xml': ('customXml/item1.xml', R + '/customXmlProps', PROPS),
+}
+THUMBNAILS = {'docProps/thumbnail.jpeg': 'image/jpeg', 'docProps/thumbnail.jpg': 'image/jpeg',
+              'docProps/thumbnail.png': 'image/png'}
+THUMB_REL = P + '/metadata/thumbnail'
+MATH_DEFAULTS = {'mathFont': 'Cambria Math', 'brkBin': 'before', 'brkBinSub': '--',
+                 'smallFrac': '0', 'dispDef': None, 'lMargin': '0', 'rMargin': '0',
+                 'defJc': 'centerGroup', 'wrapIndent': '1440', 'intLim': 'subSup', 'naryLim': 'undOvr'}
+
 
 
 def require(value):
@@ -197,7 +223,7 @@ def custom_properties(root):
         require(prop[0].tag.startswith('{' + VT + '}'))
 
 
-def xml(raw, budget):
+def xml(raw, budget, extra_namespaces=()):
     from defusedxml import ElementTree
     require(len(raw) <= MAX_XML)
     depth = 0; root = None
@@ -209,7 +235,9 @@ def xml(raw, budget):
             require(depth <= MAX_DEPTH and budget[0] <= MAX_NODES and len(element.attrib) <= 64)
             if root is None: root = element
             for tag in [element.tag, *element.attrib]:
-                if tag.startswith('{'): require(tag[1:].split('}', 1)[0] in NAMESPACES)
+                if tag.startswith('{'):
+                    ns = tag[1:].split('}', 1)[0]
+                    require(ns in NAMESPACES or ns in extra_namespaces)
         else:
             if element.tag.startswith('{' + VT + '}'): property_value(element)
             depth -= 1
@@ -313,6 +341,58 @@ def image(raw, content_type, pixels):
     require(raw.endswith(b'\x00\x00\x00\x00IEND\xaeB`\x82') if content_type == 'image/png' else raw.endswith(b'\xff\xd9'))
 
 
+def template_part(ct, raw, budget):
+    if ct == EFFECTS:
+        tree = xml(raw, budget)
+        require(tree.tag == '{' + W + '}styles')
+        require(all(child.tag in {'{' + W + '}' + tag for tag in ('docDefaults', 'latentStyles', 'style')}
+                    for child in tree))
+        prefix = '{' + W + '}'
+        for node in tree.iter():
+            require(node.tag.startswith(prefix) and node.tag[len(prefix):] in STYLE_ELEMENTS)
+            for key in node.attrib:
+                require(key.startswith(prefix) or (node is tree and
+                        key == '{http://schemas.openxmlformats.org/markup-compatibility/2006}Ignorable'))
+        # word_content also checks every descendant; no outbound relationships allowed.
+    elif ct == 'application/xml':
+        tree = xml(raw, budget, (BIB,))
+        require(tree.tag == '{' + BIB + '}Sources' and len(tree) == 0)
+        require(tree.attrib == {'SelectedStyle': '/APA.XSL', 'StyleName': 'APA'})
+    else:
+        tree = xml(raw, budget, (DS,))
+        prefix = '{' + DS + '}'
+        require(tree.tag == prefix + 'datastoreItem' and set(tree.attrib) == {prefix + 'itemID'})
+        require(re.fullmatch(r'\{[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\}', tree.get(prefix + 'itemID')))
+        require(len(tree) == 1 and tree[0].tag == prefix + 'schemaRefs' and not tree[0].attrib)
+        require(len(tree[0]) == 1 and tree[0][0].tag == prefix + 'schemaRef' and len(tree[0][0]) == 0)
+        require(tree[0][0].attrib == {prefix + 'uri': BIB})
+    require(all(not (node.text or '').strip() and not (node.tail or '').strip() for node in tree.iter()))
+    return tree
+
+
+def settings_xml(raw, budget):
+    tree = xml(raw, budget, (MATH,))
+    prefix = '{' + MATH + '}'
+    accepted = set()
+    for block in tree.findall(prefix + 'mathPr'):
+        require(not accepted and not block.attrib)
+        accepted.add(block)
+        seen = set()
+        for node in block:
+            key = node.tag.removeprefix(prefix)
+            require(node.tag.startswith(prefix) and key in MATH_DEFAULTS and key not in seen)
+            value = MATH_DEFAULTS[key]
+            require(len(node) == 0 and node.attrib == ({} if value is None else {prefix + 'val': value}))
+            seen.add(key)
+            accepted.add(node)
+    for node in tree.iter():
+        if node in accepted:
+            require(not (node.text or '').strip() and not (node.tail or '').strip())
+        else:
+            require(not node.tag.startswith(prefix) and not any(k.startswith(prefix) for k in node.attrib))
+    return tree
+
+
 def validate(data):
     files = package(data); budget = [0]; pixels = [0]
     require('[Content_Types].xml' in files and '_rels/.rels' in files)
@@ -328,18 +408,31 @@ def validate(data):
             key = safe_name(key[1:]); require(key in files and key not in overrides)
             overrides[key] = item.get('ContentType')
         else: require(False)
-    content_types = {}; trees = {}
+    content_types = {}; trees = {}; padded_thumbnail = None
     allowed = set(ROOTS) | {REL, 'image/png', 'image/jpeg'}
     for name, raw in files.items():
         if name == '[Content_Types].xml': continue
         ct = overrides.get(name, defaults.get(name.rsplit('.', 1)[-1].lower()))
-        require(ct in allowed); content_types[name] = ct
-        if ct in ('image/png', 'image/jpeg'): image(raw, ct, pixels)
+        content_types[name] = ct
+        if name in PART_LINKS:
+            require(ct == PART_LINKS[name][2])
+            trees[name] = template_part(ct, raw, budget)
+            continue
+        require(ct in allowed)
+        if ct in ('image/png', 'image/jpeg'):
+            # Word's preview may have a single NUL after JPEG EOI. Validate the
+            # codestream normally; keep the package bytes unchanged for hashing.
+            if THUMBNAILS.get(name) == ct == 'image/jpeg' and raw.endswith(b'\xff\xd9\x00'):
+                raw = raw[:-1]
+                require(padded_thumbnail is None)
+                padded_thumbnail = name
+            image(raw, ct, pixels)
         else:
-            tree = xml(raw, budget); trees[name] = tree
+            tree = settings_xml(raw, budget) if name == 'word/settings.xml' and ct == WORD_TYPES['settings'] else xml(raw, budget)
+            trees[name] = tree
             require(tree.tag == ('{' + P + '}Relationships' if ct == REL else ROOTS[ct]))
             require((ct == REL) == name.endswith('.rels'))
-    relations = {}; edges = {}; main = []
+    relations = {}; edges = {}; main = []; special_links = set()
     for name, tree in trees.items():
         if content_types[name] != REL: continue
         if name == '_rels/.rels': source = ''
@@ -354,17 +447,32 @@ def validate(data):
             rid, kind, target = entry.get('Id'), entry.get('Type'), entry.get('Target', '')
             require(rid and rid not in relations[source])
             mode = entry.get('TargetMode', 'Internal'); require(mode in ('Internal', 'External'))
+            if source in PART_LINKS:
+                require(source == 'customXml/item1.xml' and kind == R + '/customXmlProps')
             if mode == 'External':
                 require(kind == HYPERLINK and source and content_types[source] in ROOTS)
                 hyperlink(target)
             else:
-                require(kind in REL_TYPES)
                 target = target_part(source, target)
-                require(target in content_types and content_types[target] in REL_TYPES[kind])
+                if target in PART_LINKS:
+                    require((source, kind, content_types.get(target)) == PART_LINKS[target])
+                    if source == 'word/document.xml': require(content_types[source] == MAIN)
+                    require(target not in special_links)
+                    special_links.add(target)
+                elif kind == THUMB_REL:
+                    require(not source and target in THUMBNAILS and content_types.get(target) == THUMBNAILS[target])
+                    require(THUMB_REL not in special_links)
+                    special_links.add(THUMB_REL)
+                    special_links.add(target)
+                else:
+                    require(kind in REL_TYPES and target in content_types and content_types[target] in REL_TYPES[kind])
                 if kind == R + '/officeDocument': require(not source); main.append(target)
                 edges[source].append(target)
             relations[source][rid] = (kind, target, mode == 'External')
     require(len(main) == 1 and len(trees[main[0]].findall('{' + W + '}body')) == 1)
+    require(padded_thumbnail is None or padded_thumbnail in special_links)
+    require(set(PART_LINKS).intersection(files) <= special_links)
+    require(('customXml/item1.xml' in files) == ('customXml/itemProps1.xml' in files))
     visited = set(); pending = ['']
     while pending:
         current = pending.pop()
