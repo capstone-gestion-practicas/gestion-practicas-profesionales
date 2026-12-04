@@ -1,0 +1,413 @@
+<ion-content class="states-content">
+  <ion-grid class="states-wrapper"><ion-row><ion-col size="12">
+    <app-pestanas-gestor [pestanas]="pestanas" activa="/gestion-estados" etiqueta="Secciones de Prácticas" />
+    <header class="page-heading">
+      <div>
+        <p class="module-label">CICLO DE LAS PRÁCTICAS</p>
+        <h1>{{ espacioAdmin ? 'Asignaciones y estado de prácticas' : 'Estado de prácticas' }}</h1>
+        <p class="heading-subtitle">{{ espacioAdmin ? 'Asigna gestores, identifica vencimientos y consulta la trazabilidad. Las decisiones académicas corresponden al espacio de gestión.' : 'Consulta el avance, actualiza el estado y revisa la trazabilidad de cada práctica.' }}</p>
+      </div>
+      @if (mostrarVolver()) {
+        <ion-button fill="outline" (click)="volver()">Volver</ion-button>
+      }
+    </header>
+
+    @if (mensaje) {
+      <p class="success-message" role="status">{{ mensaje }}</p>
+    }
+    @if (errorGestores) {
+      <p class="error-text" role="alert">{{ errorGestores }}</p>
+    }
+
+    <ion-searchbar
+      class="practice-search"
+      placeholder="Buscar por estudiante, RUT, centro o estado"
+      [value]="busqueda"
+      [debounce]="150"
+      (ionInput)="cambiarBusqueda($event.detail.value)">
+    </ion-searchbar>
+
+    @if (filtroEstado) {
+      <div class="state-filter-notice">
+        <span>Prácticas en estado: <strong>{{ nombreEstado(filtroEstado) }}</strong></span>
+        <ion-button fill="clear" size="small" (click)="limpiarFiltroEstado()">Ver todas</ion-button>
+      </div>
+    }
+
+    @if (cargando) {
+      <ion-card class="state-card"><ion-card-content class="center-state">
+        <ion-spinner name="crescent"></ion-spinner><p>Cargando prácticas...</p>
+      </ion-card-content></ion-card>
+    } @else if (error) {
+      <ion-card class="state-card error-card"><ion-card-content><p role="alert">{{ error }}</p></ion-card-content></ion-card>
+      <ion-button fill="outline" (click)="reintentarCarga()">Reintentar prácticas y estados</ion-button>
+    } @else if (practicasFiltradas().length === 0) {
+      <ion-card class="state-card"><ion-card-content><p class="state-empty-message">{{ mensajeListaVacia() }}</p></ion-card-content></ion-card>
+    } @else if (espacioGestor) {
+      @let seleccion = practicaEnPanel;
+      @if (practicasVencidas().length) {
+        <p class="compact-notice">Revisión por fecha de término: {{ practicasVencidas().length }} prácticas activas requieren revisión en los resultados de esta consulta.</p>
+      }
+      <div class="lifecycle-workspace">
+        <section class="lifecycle-master" aria-label="Listado de prácticas para gestionar">
+          <p id="gestor-estados-ayuda" class="lifecycle-meta">Vencidas primero · Selecciona una práctica. Puedes usar las flechas, Inicio y Fin.</p>
+          <ul class="lifecycle-list" aria-label="Prácticas de esta consulta" aria-describedby="gestor-estados-ayuda">
+            @for (practica of paginaCompacta.items; track practica.id_practica; let indice = $index) {
+              <li data-registro>
+                <button type="button" class="lifecycle-select" [attr.aria-pressed]="seleccion?.id_practica === practica.id_practica" aria-controls="gestor-estados-panel"
+                  [attr.tabindex]="seleccion ? (seleccion.id_practica === practica.id_practica ? 0 : -1) : (indice === 0 ? 0 : -1)"
+                  (click)="seleccionarPractica(practica)" (keydown)="moverSeleccion($event, indice)">
+                  <span><strong>{{ practica.estudiante }}</strong><small>#{{ practica.id_practica }} · {{ practica.rut_estudiante }}</small></span>
+                  <app-estado-badge [estado]="practica.estado" />
+                  <span class="lifecycle-period">{{ practica.fecha_inicio ? (practica.fecha_inicio | date:'dd/MM/yyyy') : 'Inicio pendiente' }} · {{ practica.fecha_termino ? (practica.fecha_termino | date:'dd/MM/yyyy') : 'Término pendiente' }}</span>
+                  @if (!practica.es_final && fechaTerminoVencida(practica.fecha_termino)) { <strong class="lifecycle-expired">Revisar término</strong> }
+                </button>
+              </li>
+            }
+          </ul>
+      <nav class="compact-pagination" aria-label="Paginación local de resultados">
+        <p role="status">Mostrando {{ paginaCompacta.desde }}–{{ paginaCompacta.hasta }} de {{ paginaCompacta.total }} resultados de esta consulta</p>
+        <div class="compact-actions">
+          <ion-button fill="outline" [disabled]="paginaCompacta.pagina <= 1" (click)="cambiarPagina(paginaCompacta.pagina - 1)">Anterior</ion-button>
+          <span>Página {{ paginaCompacta.pagina }} de {{ paginaCompacta.paginas }}</span>
+          <ion-button fill="outline" [disabled]="paginaCompacta.pagina >= paginaCompacta.paginas" (click)="cambiarPagina(paginaCompacta.pagina + 1)">Siguiente</ion-button>
+        </div>
+      </nav>
+
+        </section>
+        <section id="gestor-estados-panel" class="lifecycle-panel" aria-labelledby="gestor-estados-panel-titulo">
+          @if (seleccion; as practica) {
+            <p class="lifecycle-meta" role="status">Práctica #{{ practica.id_practica }} seleccionada</p>
+            <h2 id="gestor-estados-panel-titulo">{{ practica.estudiante }}</h2>
+            <app-estado-badge [estado]="practica.estado" />
+            <dl class="lifecycle-data">
+              <div><dt>Centro</dt><dd>{{ practica.centro_practica }}</dd></div>
+              <div><dt>Gestor</dt><dd>{{ practica.gestor || 'Sin asignar' }}</dd></div>
+              <div><dt>Inicio</dt><dd>{{ practica.fecha_inicio ? (practica.fecha_inicio | date:'dd/MM/yyyy') : 'Pendiente' }}</dd></div>
+              <div><dt>Término</dt><dd>{{ practica.fecha_termino ? (practica.fecha_termino | date:'dd/MM/yyyy') : 'Pendiente' }}@if (!practica.es_final && fechaTerminoVencida(practica.fecha_termino)) { <strong class="lifecycle-expired">Revisar término</strong> }</dd></div>
+              <div><dt>Actualizada</dt><dd>{{ practica.fecha_actualizacion | date:'dd/MM/yyyy HH:mm' }}</dd></div>
+            </dl>
+            @if (practica.descripcion_estado) { <details class="compact-secondary compact-state-help"><summary [attr.aria-label]="'Ayuda sobre el estado de la práctica ' + practica.id_practica">Ayuda</summary><p>{{ practica.descripcion_estado }}</p></details> }
+            <button type="button" class="gestor-secundario" (click)="verDetalle(practica)" [attr.aria-label]="practica.estudiante + ' · Ver detalle general de práctica ' + practica.id_practica">Ver detalle general</button>
+            <div class="lifecycle-operations">
+                @if (esAdministrador && !practica.es_final) {
+                <ion-item>
+                  <ion-label position="stacked">Asignar gestor</ion-label>
+                  <ion-select
+                    [ngModel]="gestorSeleccionado.get(practica.id_practica)"
+                    (ngModelChange)="gestorSeleccionado.set(practica.id_practica, $event)"
+                    interface="popover"
+                    placeholder="Selecciona un gestor">
+                    <ion-select-option [value]="null">Sin asignar</ion-select-option>
+                    @for (gestor of gestores; track gestor.id_usuario) {
+                      <ion-select-option [value]="gestor.id_usuario">
+                        {{ gestor.nombre }}
+                      </ion-select-option>
+                    }
+                  </ion-select>
+                </ion-item>
+                <ion-button
+                  fill="outline"
+                  [disabled]="guardandoAsignacionId === practica.id_practica || !!errorGestores"
+                  (click)="guardarAsignacion(practica)">
+                  {{ guardandoAsignacionId === practica.id_practica ? 'Guardando...' : 'Guardar gestor' }}
+                </ion-button>
+              }
+
+                <div class="compact-actions" role="group" aria-label="Estado e historial">
+                  <app-operacion-academica><ion-button (click)="abrirCambio(practica)">Actualizar estado</ion-button></app-operacion-academica>
+                  <ion-button fill="outline" [attr.aria-expanded]="historialAbiertoId === practica.id_practica" [attr.aria-controls]="'historial-estado-' + practica.id_practica" [attr.aria-label]="(historialAbiertoId === practica.id_practica ? 'Ocultar historial' : 'Historial') + ' de estados de la práctica ' + practica.id_practica" (click)="alternarHistorial(practica)">{{ historialAbiertoId === practica.id_practica ? 'Ocultar historial' : 'Historial' }}</ion-button>
+                </div>
+                <app-operacion-academica>
+                  @if (candidataCierre(practica)) {
+                    <div class="compact-actions" role="group" aria-label="Consulta académica y cierre">
+                      <ion-button fill="outline" (click)="consultarAprobacion(practica)" [disabled]="consultandoAcademico.has(practica.id_practica) || guardandoCierreId !== null" [attr.aria-label]="'Consulta académica · Consultar aprobación académica de la práctica ' + practica.id_practica">Consulta académica</ion-button>
+                      <ion-button color="success" [disabled]="guardandoCierreId !== null || !puedeFinalizar(practica)" (click)="finalizarPractica(practica)" [attr.aria-label]="(guardandoCierreId === practica.id_practica ? 'Finalizando...' : 'Finalizar') + ' · Práctica ' + practica.id_practica">{{ guardandoCierreId === practica.id_practica ? 'Finalizando...' : 'Finalizar' }}</ion-button>
+                    </div>
+                    <p role="status">{{ mensajeAcademico(practica.id_practica) }}</p>
+                    @if (erroresAcademicos.get(practica.id_practica); as errorAcademico) { <p role="alert">{{ errorAcademico }}</p> }
+                  }
+                  @if (erroresCierre.get(practica.id_practica); as errorCierre) { <p role="alert">{{ errorCierre }}</p> }
+                </app-operacion-academica>
+
+            </div>
+            @if (historialAbiertoId === practica.id_practica) {
+              <section class="history-panel" [id]="'historial-estado-' + practica.id_practica" aria-label="Historial de estados">
+                  <h2>Historial de cambios</h2>
+                  @if (cargandoHistorialId === practica.id_practica) {
+                    <div class="center-state"><ion-spinner name="crescent"></ion-spinner></div>
+                  } @else if (errorHistorial) {
+                    <p class="error-text" role="alert">{{ errorHistorial }}</p>
+                  } @else if (historialDe(practica.id_practica).length === 0) {
+                    <p class="empty-history">Aún no hay cambios de estado registrados.</p>
+                  } @else {
+                    <ol class="history-list">
+                      @for (evento of historialDe(practica.id_practica); track evento.id_historial) {
+                        <li class="history-item">
+                          <span class="history-marker" aria-hidden="true"></span>
+                          <div>
+                            @if (espacioGestor) { <app-estado-badge [estado]="evento.estado" /> }
+                            @else { <strong>{{ evento.estado }}</strong> }
+                            <p>{{ evento.fecha_cambio | date:'dd/MM/yyyy HH:mm' }} · {{ evento.usuario }}</p>
+                            @if (evento.observacion) { <p class="history-note">{{ evento.observacion }}</p> }
+                          </div>
+                        </li>
+                      }
+                    </ol>
+                  }
+                </section>
+            }
+
+          } @else {
+            <h2 id="gestor-estados-panel-titulo">Gestión de práctica</h2>
+            <p>Selecciona una práctica de esta página para consultar sus datos y operaciones.</p>
+            <p class="lifecycle-meta">Puedes recorrer el listado con las flechas, Inicio y Fin.</p>
+          }
+        </section>
+      </div>
+    } @else {
+      @if (practicasVencidas().length > 0) {
+        <ion-card class="expired-review-panel">
+          <ion-card-header>
+            <div class="expired-review-heading">
+              <div>
+                <ion-card-title>Revisión por fecha de término</ion-card-title>
+                <p>Prácticas activas cuya fecha de término ya pasó.</p>
+              </div>
+              <ion-badge color="danger">{{ practicasVencidas().length }}</ion-badge>
+            </div>
+          </ion-card-header>
+          <ion-card-content>
+            <div class="expired-practice-list">
+              @for (practica of practicasVencidas(); track practica.id_practica) {
+                <article class="expired-practice-item">
+                  <div class="practice-heading">
+                    <div>
+                      <p class="practice-id">Práctica #{{ practica.id_practica }}</p>
+                      <h3>{{ practica.estudiante }}</h3>
+                    </div>
+                    <app-estado-badge [estado]="practica.estado"></app-estado-badge>
+                  </div>
+                  <p><strong>Centro:</strong> {{ practica.centro_practica }}</p>
+                  <p><strong>Fecha de término:</strong> {{ practica.fecha_termino | date:'dd/MM/yyyy' }}</p>
+                  @if (esAdministrador) {
+                    <ion-item>
+                      <ion-label position="stacked">Gestor asignado</ion-label>
+                      <ion-select
+                        [ngModel]="gestorSeleccionado.get(practica.id_practica)"
+                        (ngModelChange)="gestorSeleccionado.set(practica.id_practica, $event)"
+                        interface="popover"
+                        placeholder="Selecciona un gestor">
+                        <ion-select-option [value]="null">Sin asignar</ion-select-option>
+                        @for (gestor of gestores; track gestor.id_usuario) {
+                          <ion-select-option [value]="gestor.id_usuario">
+                            {{ gestor.nombre }}
+                          </ion-select-option>
+                        }
+                      </ion-select>
+                    </ion-item>
+                    <ion-button
+                      fill="outline"
+                      [disabled]="guardandoAsignacionId === practica.id_practica || !!errorGestores"
+                      (click)="guardarAsignacion(practica)">
+                      {{ guardandoAsignacionId === practica.id_practica ? 'Guardando...' : 'Guardar gestor' }}
+                    </ion-button>
+                  } @else if (practica.gestor) {
+                    <p><strong>Gestor asignado:</strong> {{ practica.gestor }}</p>
+                  }
+                  <div class="practice-actions">
+                    <ion-button fill="outline" (click)="verDetalle(practica)">Ver detalle</ion-button>
+                    <app-operacion-academica>
+                    <ion-button (click)="abrirCambio(practica)">{{ espacioGestor ? 'Actualizar estado' : 'Revisar y actualizar estado' }}</ion-button>
+                    @if (candidataCierre(practica)) {
+                      <ion-button fill="outline" (click)="consultarAprobacion(practica)" [disabled]="consultandoAcademico.has(practica.id_practica) || guardandoCierreId !== null">Consultar aprobación académica</ion-button>
+                      <p role="status">{{ mensajeAcademico(practica.id_practica) }}</p>
+                      @if (erroresAcademicos.get(practica.id_practica); as errorAcademico) { <p role="alert">{{ errorAcademico }}</p> }
+                      <ion-button
+                        color="success"
+                        [disabled]="guardandoCierreId !== null || !puedeFinalizar(practica)"
+                        (click)="finalizarPractica(practica)">
+                        {{ guardandoCierreId === practica.id_practica ? 'Finalizando...' : 'Finalizar práctica' }}
+                      </ion-button>
+                    }
+                    @if (erroresCierre.get(practica.id_practica); as errorCierre) { <p role="alert">{{ errorCierre }}</p> }
+                    </app-operacion-academica>
+                    <ion-button fill="outline" (click)="alternarHistorial(practica)">
+                      {{ historialAbiertoId === practica.id_practica ? 'Ocultar historial' : 'Ver historial' }}
+                    </ion-button>
+                  </div>
+                  @if (historialAbiertoId === practica.id_practica) {
+                    <section class="history-panel" aria-label="Historial de estados">
+                      <h2>Historial de cambios</h2>
+                      @if (cargandoHistorialId === practica.id_practica) {
+                        <div class="center-state"><ion-spinner name="crescent"></ion-spinner></div>
+                      } @else if (errorHistorial) {
+                        <p class="error-text" role="alert">{{ errorHistorial }}</p>
+                      } @else if (historialDe(practica.id_practica).length === 0) {
+                        <p class="empty-history">Aún no hay cambios de estado registrados.</p>
+                      } @else {
+                        <ol class="history-list">
+                          @for (evento of historialDe(practica.id_practica); track evento.id_historial) {
+                            <li class="history-item">
+                              <span class="history-marker" aria-hidden="true"></span>
+                              <div>
+                                @if (espacioGestor) { <app-estado-badge [estado]="evento.estado" /> }
+                                @else { <strong>{{ evento.estado }}</strong> }
+                                <p>{{ evento.fecha_cambio | date:'dd/MM/yyyy HH:mm' }} · {{ evento.usuario }}</p>
+                                @if (evento.observacion) { <p class="history-note">{{ evento.observacion }}</p> }
+                              </div>
+                            </li>
+                          }
+                        </ol>
+                      }
+                    </section>
+                  }
+                </article>
+              }
+            </div>
+          </ion-card-content>
+        </ion-card>
+      }
+
+      @if (practicasEnSeguimiento().length > 0 && practicasVencidas().length > 0) {
+        <h2 class="practice-section-heading">Otras prácticas</h2>
+      }
+      <section class="practice-list" aria-label="Prácticas y estados">
+        @for (practica of practicasEnSeguimiento(); track practica.id_practica) {
+          <ion-card class="practice-card">
+            <ion-card-header>
+              <div class="practice-heading">
+                <div>
+                  <p class="practice-id">Práctica #{{ practica.id_practica }}</p>
+                  <ion-card-title>{{ practica.estudiante }}</ion-card-title>
+                </div>
+                <app-estado-badge [estado]="practica.estado"></app-estado-badge>
+              </div>
+            </ion-card-header>
+            <ion-card-content>
+              <div class="practice-data">
+                <p><span>RUT</span><strong>{{ practica.rut_estudiante }}</strong></p>
+                <p><span>Centro</span><strong>{{ practica.centro_practica }}</strong></p>
+                <p><span>Última actualización</span><strong>{{ practica.fecha_actualizacion | date:'dd/MM/yyyy HH:mm' }}</strong></p>
+                <p><span>Periodo</span><strong>{{ practica.fecha_inicio ? (practica.fecha_inicio | date:'dd/MM/yyyy') : 'Pendiente' }} – {{ practica.fecha_termino ? (practica.fecha_termino | date:'dd/MM/yyyy') : 'Pendiente' }}</strong></p>
+                <p><span>Gestor</span><strong>{{ practica.gestor || 'Sin asignar' }}</strong></p>
+              </div>
+              @if (esAdministrador && !practica.es_final) {
+                <ion-item>
+                  <ion-label position="stacked">Asignar gestor</ion-label>
+                  <ion-select
+                    [ngModel]="gestorSeleccionado.get(practica.id_practica)"
+                    (ngModelChange)="gestorSeleccionado.set(practica.id_practica, $event)"
+                    interface="popover"
+                    placeholder="Selecciona un gestor">
+                    <ion-select-option [value]="null">Sin asignar</ion-select-option>
+                    @for (gestor of gestores; track gestor.id_usuario) {
+                      <ion-select-option [value]="gestor.id_usuario">
+                        {{ gestor.nombre }}
+                      </ion-select-option>
+                    }
+                  </ion-select>
+                </ion-item>
+                <ion-button
+                  fill="outline"
+                  [disabled]="guardandoAsignacionId === practica.id_practica || !!errorGestores"
+                  (click)="guardarAsignacion(practica)">
+                  {{ guardandoAsignacionId === practica.id_practica ? 'Guardando...' : 'Guardar gestor' }}
+                </ion-button>
+              }
+              @if (practica.descripcion_estado) {
+                <p class="state-description">{{ practica.descripcion_estado }}</p>
+              }
+              <div class="practice-actions">
+                <ion-button fill="outline" (click)="verDetalle(practica)">Ver detalle</ion-button>
+                <app-operacion-academica>
+                <ion-button (click)="abrirCambio(practica)">Actualizar estado</ion-button>
+                @if (candidataCierre(practica)) {
+                      <ion-button fill="outline" (click)="consultarAprobacion(practica)" [disabled]="consultandoAcademico.has(practica.id_practica) || guardandoCierreId !== null">Consultar aprobación académica</ion-button>
+                      <p role="status">{{ mensajeAcademico(practica.id_practica) }}</p>
+                      @if (erroresAcademicos.get(practica.id_practica); as errorAcademico) { <p role="alert">{{ errorAcademico }}</p> }
+                  <ion-button
+                    color="success"
+                    [disabled]="guardandoCierreId !== null || !puedeFinalizar(practica)"
+                    (click)="finalizarPractica(practica)">
+                    {{ guardandoCierreId === practica.id_practica ? 'Finalizando...' : 'Finalizar práctica' }}
+                  </ion-button>
+                }
+                @if (erroresCierre.get(practica.id_practica); as errorCierre) { <p role="alert">{{ errorCierre }}</p> }
+                </app-operacion-academica>
+                <ion-button fill="outline" (click)="alternarHistorial(practica)">
+                  {{ historialAbiertoId === practica.id_practica ? 'Ocultar historial' : 'Ver historial' }}
+                </ion-button>
+              </div>
+
+              @if (historialAbiertoId === practica.id_practica) {
+                <section class="history-panel" aria-label="Historial de estados">
+                  <h2>Historial de cambios</h2>
+                  @if (cargandoHistorialId === practica.id_practica) {
+                    <div class="center-state"><ion-spinner name="crescent"></ion-spinner></div>
+                  } @else if (errorHistorial) {
+                    <p class="error-text" role="alert">{{ errorHistorial }}</p>
+                  } @else if (historialDe(practica.id_practica).length === 0) {
+                    <p class="empty-history">Aún no hay cambios de estado registrados.</p>
+                  } @else {
+                    <ol class="history-list">
+                      @for (evento of historialDe(practica.id_practica); track evento.id_historial) {
+                        <li class="history-item">
+                          <span class="history-marker" aria-hidden="true"></span>
+                          <div>
+                            @if (espacioGestor) { <app-estado-badge [estado]="evento.estado" /> }
+                            @else { <strong>{{ evento.estado }}</strong> }
+                            <p>{{ evento.fecha_cambio | date:'dd/MM/yyyy HH:mm' }} · {{ evento.usuario }}</p>
+                            @if (evento.observacion) { <p class="history-note">{{ evento.observacion }}</p> }
+                          </div>
+                        </li>
+                      }
+                    </ol>
+                  }
+                </section>
+              }
+            </ion-card-content>
+          </ion-card>
+        }
+      </section>
+    }
+  </ion-col></ion-row></ion-grid>
+
+  <ion-modal [cssClass]="espacioGestor ? 'gestor-ui-modal' : ''" [isOpen]="modalAbierto" [backdropDismiss]="!guardando" (didDismiss)="cerrarModal()">
+    <ng-template>
+      <div class="state-modal">
+        <p class="module-label">Actualizar estado</p>
+        <h2>Práctica #{{ practicaSeleccionada?.id_practica }}</h2>
+        <p class="modal-student">{{ practicaSeleccionada?.estudiante }} · {{ practicaSeleccionada?.centro_practica }}</p>
+
+        <ion-item class="state-select-item">
+          <ion-label position="stacked">Nuevo estado</ion-label>
+          <ion-select [(ngModel)]="idEstadoSeleccionado" interface="popover" placeholder="Selecciona un estado">
+            @for (estado of estadosDisponibles(); track estado.id_estado) {
+              <ion-select-option
+                [value]="estado.id_estado">
+                {{ estado.nombre }}
+              </ion-select-option>
+            }
+          </ion-select>
+        </ion-item>
+        <ion-textarea
+          label="Observación (opcional)"
+          labelPlacement="stacked"
+          [counter]="true"
+          maxlength="500"
+          [autoGrow]="true"
+          [(ngModel)]="observacion">
+        </ion-textarea>
+
+        @if (errorCambio) { <p class="error-text" role="alert">{{ errorCambio }}</p> }
+        <div class="modal-actions">
+          <ion-button fill="outline" [disabled]="guardando" (click)="cerrarModal()">Cancelar</ion-button>
+          <ion-button [disabled]="guardando || idEstadoSeleccionado === null" (click)="guardarCambio()">
+            @if (guardando) { <ion-spinner name="crescent"></ion-spinner> } @else { Guardar cambio }
+          </ion-button>
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
+</ion-content>

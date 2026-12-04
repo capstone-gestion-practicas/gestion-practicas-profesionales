@@ -1,0 +1,28 @@
+@use '../styles/gestor-ui' as ui;
+
+// Hoja local: este componente se monta únicamente dentro de Avisos del Gestor.
+:host { display: block; }
+.gh-seccion { @include ui.surface; display: grid; gap: var(--space-3); padding: var(--space-3); min-width: 0; }
+.gh-seccion__cabecera h2 { margin: 0; font-size: var(--font-size-section-title); }
+.gh-seccion__cabecera p, .gh-estudiante__seleccion small, .reminder-selection p { @include ui.help; margin: var(--space-1) 0 0; }
+.gh-seccion > *, .gh-estudiante > *, .gh-estudiante__seleccion span { min-width: 0; overflow-wrap: anywhere; }
+.gh-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.gh-todos, .gh-estudiante__seleccion { display: inline-flex; align-items: center; min-height: 44px; gap: var(--space-2); font-size: var(--font-size-small); cursor: pointer; }
+input[type='checkbox'] { flex-shrink: 0; width: 20px; height: 20px; accent-color: var(--color-primary); }
+.gh-primario, .gh-secundario { min-height: 44px; max-width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; font-size: var(--font-size-small); font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.gh-primario { background: var(--color-primary); color: var(--color-primary-on); border-color: var(--color-primary); }
+.gh-primario:hover:not(:disabled) { background: var(--color-primary-hover); }
+.gh-secundario { background: var(--color-surface); color: var(--color-text); }
+button:disabled { opacity: .55; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, .reminder-selection ul:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.gh-confirmacion { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-muted); }
+.gh-confirmacion p { margin: 0; }
+.gh-lista, .reminder-selection ul { display: grid; list-style: none; margin: 0; padding: var(--space-2); overflow-y: auto; scroll-padding: var(--space-2); }
+.gh-lista { max-height: min(60vh, 36rem); }
+.gh-lista > li + li { border-top: 1px solid var(--color-border); }
+.gh-estudiante { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding-block: var(--space-2); }
+.gh-estudiante__seleccion span { display: grid; }
+.reminder-selection { min-width: 0; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-form); }
+.reminder-selection h3 { margin: 0; font-size: var(--font-size-small); }
+.reminder-selection ul { min-height: 44px; max-height: 10rem; gap: var(--space-1); font-size: var(--font-size-small); overflow-wrap: anywhere; }
+[role='alert'] { color: var(--color-danger-on); }

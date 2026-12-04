@@ -1,3 +1,5 @@
+@use '../../features/gestor/styles/gestor-ui' as ui;
+
 :host {
   display: block;
   width: 100%;
@@ -70,6 +72,21 @@ ion-content {
   padding: 10px 0 18px;
 }
 
+app-cierre-practica {
+  margin-top: 18px;
+}
+
+.mensaje-cierre {
+  font-weight: 600;
+}
+
+/* Mismo patrón que «← Volver a solicitudes» en el detalle de revisión. */
+.enlace-volver {
+  --padding-start: 0;
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
 .eyebrow {
   font-size: 0.76rem;
   letter-spacing: 0.08em;
@@ -93,14 +110,14 @@ ion-content {
   gap: 10px;
 }
 
+.page-actions ion-button { --border-radius: 6px; }
+
 .page-actions ion-button:last-child {
   --background: #1d66e8;
   --background-hover: #1558ce;
-  --border-radius: 6px;
 }
 
 .page-actions ion-button:first-child {
-  --border-radius: 6px;
   --border-color: #d8e0ea;
   --color: #1d66e8;
 }
@@ -118,10 +135,13 @@ h1 {
   color: #5d6d7d;
 }
 
-.practice-summary {
+:is(.practice-summary, .tabs-panel) {
   background: rgba(255, 255, 255, 0.5);
   border: 1px solid #dfe5ee;
   border-radius: 16px;
+}
+
+.practice-summary {
   padding: 18px 20px;
   margin-bottom: 24px;
 }
@@ -177,9 +197,6 @@ h1 {
 }
 
 .tabs-panel {
-  background: rgba(255, 255, 255, 0.5);
-  border: 1px solid #dfe5ee;
-  border-radius: 16px;
   overflow: hidden;
 }
 
@@ -219,11 +236,6 @@ h1 {
   font-size: 0.72rem;
 }
 
-.tab-count.warning {
-  background: #fff0dc;
-  color: #aa5b0a;
-}
-
 .timeline {
   margin: 0;
   padding: 12px 18px 18px;
@@ -248,16 +260,6 @@ h1 {
   border-radius: 50%;
   background: #3b8eed;
   box-shadow: 0 0 0 4px rgba(59, 142, 237, 0.12);
-}
-
-.timeline-marker.warning {
-  background: #f59a3b;
-  box-shadow: 0 0 0 4px rgba(245, 154, 59, 0.12);
-}
-
-.timeline-marker.success {
-  background: #2eae74;
-  box-shadow: 0 0 0 4px rgba(46, 174, 116, 0.12);
 }
 
 .timeline-content {
@@ -296,38 +298,8 @@ h1 {
 .event-foot {
   margin-top: 14px;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
   color: #64748b;
   font-size: 0.8rem;
-}
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-weight: 600;
-  font-size: 0.75rem;
-}
-
-.pill.danger {
-  background: #fce9e7;
-  color: #d24b4b;
-}
-
-.incident-status {
-  display: inline-flex;
-  width: fit-content;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: #fff0dc;
-  color: #aa5b0a;
-  font-size: 0.75rem;
-  font-weight: 600;
 }
 
 .start-section {
@@ -342,8 +314,7 @@ h1 {
   background: #fff;
 }
 
-.start-section h2,
-.start-section p {
+.start-section :is(h2, p) {
   margin: 0;
 }
 
@@ -352,9 +323,7 @@ h1 {
   color: #64748b;
 }
 
-.start-section label,
-.start-section textarea,
-.start-actions {
+:is(.start-section label, .start-section textarea, .start-actions) {
   grid-column: 1 / -1;
 }
 
@@ -398,8 +367,7 @@ h1 {
     padding: 16px 14px 20px;
   }
 
-  .header-row,
-  .event-head {
+  :is(.header-row, .event-head) {
     flex-direction: column;
     align-items: flex-start;
   }
@@ -420,9 +388,7 @@ h1 {
     grid-template-columns: 1fr;
   }
 
-  .start-section label,
-  .start-section textarea,
-  .start-actions {
+  :is(.start-section label, .start-section textarea, .start-actions) {
     grid-column: auto;
   }
 
@@ -431,4 +397,53 @@ h1 {
     flex-wrap: wrap;
   }
 
+}
+:host-context(.gestor-ui) {
+
+  background: var(--color-bg); color: var(--color-text); font-family: var(--font-family-base);
+  ion-content { --background: var(--color-bg); }
+}
+
+.compact-detail {
+  @include ui.page;
+  .page-header { padding: 0; margin-bottom: var(--space-3); }
+  .header-row { flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); margin-bottom: var(--space-2); }
+  h1 { margin-bottom: var(--space-2); color: var(--color-text); font-size: var(--font-size-page-title); line-height: 1.25; overflow-wrap: anywhere; }
+  :is(.eyebrow, .subtitle, .event-date, .event-foot, .empty-state, .hint-seguimiento, .history-pagination, .summary-item .label) { @include ui.help; }
+  :is(.eyebrow, .summary-item .label) { text-transform: none; letter-spacing: normal; }
+  .page-actions { flex-wrap: wrap; }
+  .page-actions ion-button:last-child { --background: var(--color-primary); --background-hover: var(--color-primary-hover); --border-radius: var(--radius-sm); }
+  .page-actions ion-button:first-child { --border-radius: var(--radius-sm); --border-color: var(--color-neutral); --color: var(--color-text); }
+  :is(.practice-summary, .tabs-panel, .timeline-content) { @include ui.surface; }
+  :is(.summary-item strong, .event-head h3) { color: var(--color-text); }
+  .summary-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+  .tabs { flex-wrap: wrap; gap: var(--space-2); border-color: var(--color-border); }
+  .tab { min-height: 44px; font: inherit; color: var(--color-text-muted); }
+  .tab.active { color: var(--color-primary); border-color: var(--color-primary); font-weight: 600; }
+  .tab-count { background: var(--color-neutral-soft); color: var(--color-neutral-on); font-size: var(--font-size-meta); }
+  .timeline-marker { background: var(--color-neutral); }
+  .history-observation { color: var(--color-text); }
+}
+
+.compact-detail {
+  .summary-item { padding: 4px; gap: 4px; min-width: 0; }
+  .start-section { padding: 12px; margin-bottom: 12px; gap: 8px; }
+  .tabs { padding: 0; }
+  .history-pagination { padding: 8px 0; flex-wrap: wrap; }
+}
+
+.compact-detail {
+  .inc-workspace { display: grid; gap: 12px; }
+  .inc-list { overflow-wrap: anywhere; list-style: none; margin: 0; padding: 6px; max-height: 32rem; overflow: auto; }
+  .inc-list:focus-visible { outline: 3px solid var(--color-primary); outline-offset: -3px; }
+  .inc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--color-border); }
+  .inc-body { min-width: 0; flex: 1 1 14rem; }
+  .inc-row ion-button { flex: none; margin: 0; }
+  .inc-row.selected { border-left: 4px solid var(--color-primary); background: var(--color-surface-muted); }
+  .inc-heading { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .inc-heading h3 { margin: 0; font-size: inherit; }
+  .inc-details summary { min-height: 44px; cursor: pointer; }
+  .inc-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+  .inc-details[open] .inc-preview { display: block; white-space: pre-wrap; }
+  @media (min-width: 1100px) { .inc-workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 }

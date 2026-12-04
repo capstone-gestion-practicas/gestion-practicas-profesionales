@@ -5,6 +5,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { PracticasListadoResponse } from '../../core/models/practica.models';
 import { PracticaService } from '../../core/services/practica.service';
 import { PracticasListado } from './practicas-listado';
+import { presentarEstado } from '../../shared/components/estado-badge/estado-badge';
 
 describe('PracticasListado', () => {
   let fixture: ComponentFixture<PracticasListado>;
@@ -15,7 +16,8 @@ describe('PracticasListado', () => {
       id_practica: index + 1, estudiante: { id_estudiante: 1, nombre: 'Estudiante sintético' },
       centro_practica: 'Centro sintético', fecha_registro: '2026-10-17T12:30:00Z',
       estado: { id_estado: index + 1, nombre, es_final: index > 4 },
-      fecha_ultimo_cambio_estado: index === 0 ? '2026-07-17T12:30:00Z' : null
+      fecha_ultimo_cambio_estado: index === 0 ? '2026-07-17T12:30:00Z' : null,
+      rut_estudiante: '11.111.111-1', fecha_inicio: null, fecha_termino: null, id_gestor: null, gestor: null
     })), limit: 50, offset: 0, hay_mas: true
   };
 
@@ -34,9 +36,26 @@ describe('PracticasListado', () => {
   });
   afterEach(() => fixture.destroy());
 
+  it('gives each state its own variant so active states are not all success', () => {
+    const badges = Array.from(
+      fixture.nativeElement.querySelectorAll('app-estado-badge .estado-badge')
+    ) as HTMLElement[];
+    const variante = (texto: string) =>
+      badges.find(badge => badge.textContent?.trim() === texto)?.className ?? '';
+    expect(variante('Registrada')).toContain('estado-badge--neutral');
+    expect(variante('Aprobada')).toContain('estado-badge--info');
+    expect(variante('En curso')).toContain('estado-badge--primary');
+    expect(variante('Finalizada')).toContain('estado-badge--success');
+    expect(variante('Rechazada')).toContain('estado-badge--danger');
+    const noFinalesEnSuccess = badges.filter(badge =>
+      badge.classList.contains('estado-badge--success') && badge.textContent?.trim() !== 'Finalizada');
+    expect(noFinalesEnSuccess.length).toBe(0);
+  });
+
   it('renders all seven states and dates without review actions or RUT', () => {
     const text = fixture.nativeElement.textContent;
-    for (const item of respuesta.items) expect(text).toContain(item.estado.nombre);
+    // El estado se muestra como etiqueta legible (app-estado-badge), no como código crudo.
+    for (const item of respuesta.items) expect(text).toContain(presentarEstado(item.estado.nombre).etiqueta);
     expect(text).toContain('Estudiante sintético');
     expect(text).toContain('Centro sintético');
     expect(text).toContain('17/10/2026, 09:30');
@@ -191,8 +210,8 @@ describe('PracticasListado', () => {
   it('opens the selected practice detail without passing search data', () => {
     component.rutBusqueda = '12345678-5';
     const buttons = Array.from(fixture.nativeElement.querySelectorAll('ion-button')) as HTMLElement[];
-    const button = buttons.find(item => item.textContent?.trim() === 'Abrir seguimiento')!;
-    expect(button.getAttribute('aria-label')).toBe('Abrir seguimiento de la práctica 1');
+    const button = buttons.find(item => item.textContent?.trim() === 'Ver detalle de práctica')!;
+    expect(button.getAttribute('aria-label')).toBe('Ver detalle de práctica 1');
     button.click();
     expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/practicas', 1]);
   });

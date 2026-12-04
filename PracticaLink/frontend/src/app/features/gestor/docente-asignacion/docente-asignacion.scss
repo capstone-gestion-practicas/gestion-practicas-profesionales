@@ -1,0 +1,24 @@
+@use '../styles/gestor-ui' as ui;
+
+.teacher-assignment { margin: 18px 0; padding: 20px; border: 1px solid #dfe7ef; border-radius: 14px; background: #fff; }
+.teacher-assignment h2 { margin-top: 0; }
+.teacher-assignment form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; align-items: end; }
+.teacher-assignment ion-button, .teacher-assignment p { grid-column: 1 / -1; }
+@media (max-width: 600px) { .teacher-assignment form { grid-template-columns: 1fr; } }
+
+.teacher-assignment select { width: 100%; padding: 12px; border: 1px solid #ccd7e3; border-radius: 8px; background: #fff; color: #172b4d; }
+
+:host-context(.gestor-ui) {
+
+  .teacher-assignment { @include ui.surface; padding: var(--space-4); margin-block: var(--space-5); }
+  .teacher-assignment h2 { font-size: var(--font-size-section-title); }
+  .teacher-assignment select { color: var(--color-text); background: var(--color-surface-form); border-color: var(--color-neutral); }
+  .teacher-assignment ion-item { --background: var(--color-surface-form); --color: var(--color-text); }
+  .teacher-assignment p { @include ui.help; }
+  .teacher-assignment [role='alert'] { color: var(--color-danger); }
+}
+
+:host-context(.compact-detail) {
+  .teacher-assignment { margin: 0; padding: 12px; }
+  .teacher-assignment p { margin-block: 8px; }
+}

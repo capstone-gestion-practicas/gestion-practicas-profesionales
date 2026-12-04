@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -11,18 +12,21 @@ from app.revisiones.schemas import (
     SolicitudRevisionResumen,
 )
 from app.revisiones.service import (
+    GestorAsignadoAOtroError,
     SolicitudNoEncontradaError,
     SolicitudNoRevisableError,
+    UsuarioNoAutorizadoError,
     listar_solicitudes,
     obtener_solicitud,
     resolver_solicitud,
 )
+from app.services.push_service import enviar_push_notificacion
 
 
 router = APIRouter(
     prefix="/revisiones",
     tags=["Revisión de prácticas"],
-    dependencies=[Depends(require_roles("GESTOR", "ADMINISTRADOR"))],
+    dependencies=[Depends(require_roles("GESTOR"))],
 )
 
 
@@ -53,7 +57,23 @@ def resolver(
     db: Session = Depends(get_db),
 ):
     try:
-        return resolver_solicitud(db, id_practica, id_usuario, datos)
+        resultado = resolver_solicitud(db, id_practica, id_usuario, datos)
+        try:
+            destinatario = db.execute(text("""
+                SELECT e.id_usuario FROM public.practica p
+                JOIN public.estudiante e ON e.id_estudiante = p.id_estudiante
+                WHERE p.id_practica = :practica
+            """), {"practica": id_practica}).scalar_one()
+            notificacion_id = db.execute(text("""
+                SELECT id_notificacion FROM public.notificacion
+                WHERE id_practica = :practica AND id_usuario = :usuario
+                ORDER BY id_notificacion DESC LIMIT 1
+            """), {"practica": id_practica, "usuario": destinatario}).scalar_one_or_none()
+            if notificacion_id:
+                enviar_push_notificacion(db, notificacion_id, destinatario)
+        except Exception:
+            pass
+        return resultado
     except SolicitudNoEncontradaError as error:
         db.rollback()
         raise HTTPException(status.HTTP_404_NOT_FOUND, "La solicitud no existe") from error
@@ -62,4 +82,16 @@ def resolver(
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "La solicitud ya no se encuentra en revisión",
+        ) from error
+    except GestorAsignadoAOtroError as error:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "La práctica ya está asignada a otro gestor",
+        ) from error
+    except UsuarioNoAutorizadoError as error:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "No tiene permisos para revisar esta solicitud",
         ) from error

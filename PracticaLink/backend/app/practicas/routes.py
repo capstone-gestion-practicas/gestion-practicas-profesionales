@@ -1,28 +1,50 @@
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+import hmac
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.informes.database import get_informe_db
+from app.core.academic_auth import require_academic_bearer
+from app.core.config import settings
 from app.core.inicio_practica_database import get_inicio_practica_db
 from app.core.permissions import require_roles
 from app.core.security import get_current_user_id
 from app.practicas.schemas import (
+    ActualizarEstadoPracticaRequest,
+    ActualizarEstadoPracticaResponse,
+    AsignarGestorPracticaRequest,
+    AsignarGestorPracticaResponse,
+    CerrarPracticaRequest,
+    CerrarPracticaResponse,
+    EstadoPracticaActualResponse,
+    EstadoPracticaDetalle,
+    EstudianteSinPractica,
+    GestorPracticaResponse,
+    HistorialEstadoPractica,
     PracticaCreate,
     PracticaCreateResponse,
     PracticaDetalleResponse,
     PracticaDetalleGestionResponse,
+    PracticaEstadoResumen,
     PracticasListadoResponse,
     HistorialPracticaResponse,
     IniciarPracticaRequest,
     IniciarPracticaResponse,
+    RecordatorioEstudianteResponse,
+    RecordatoriosCierreResponse,
+    ResponderObservacionPracticaRequest,
 )
 from app.practicas.service import (
     EstadoInicialNoEncontradoError,
     PerfilEstudianteNoEncontradoError,
     PracticaActivaError,
     PracticaNoEncontradaError,
+    existe_practica,
     listar_practicas,
     obtener_historial_practica,
+    puede_gestionar_practica,
     obtener_practica_del_estudiante,
     obtener_detalle_practica,
     registrar_practica,
@@ -30,6 +52,34 @@ from app.practicas.service import (
     InicioPracticaError,
 )
 from app.schemas.validators import normalizar_rut
+from app.services.correo_service import (
+    EstudianteNoEncontradoError,
+    EstudianteYaTienePracticaError,
+    RecordatorioYaEnviadoHoyError,
+    enviar_recordatorio_sin_practica,
+)
+from app.services.estado_practica_service import (
+    AccesoPracticaNoPermitidoError,
+    CierreManualRequeridoError,
+    EstadoPracticaNoDisponibleError,
+    EstadoPracticaOperacionError,
+    InicioRestringidoRequeridoError,
+    RevisionFormalRequeridaError,
+    PracticaEstadoNoEncontradaError,
+    PracticaFinalizadaNoModificableError,
+    PracticaNoObservadaError,
+    actualizar_estado_practica,
+    listar_estados_activos,
+    listar_estudiantes_sin_practica,
+    listar_practicas_para_gestion,
+    listar_gestores_activos,
+    asignar_gestor_practica,
+    cerrar_practica,
+    procesar_recordatorios_cierre,
+    obtener_estado_actual,
+    obtener_historial_estados,
+    responder_observacion_practica,
+)
 
 
 router = APIRouter(prefix="/practicas", tags=["Prácticas"])
@@ -52,6 +102,7 @@ def iniciar_estado_practica(
         errores = {
             "USUARIO_NO_AUTORIZADO": (403, "No tiene permisos para iniciar la práctica"),
             "PRACTICA_NO_ENCONTRADA": (404, "La práctica no existe"),
+            "GESTOR_NO_ASIGNADO": (409, "Asigna un gestor activo antes de iniciar la práctica"),
             "ESTADO_FINAL": (409, "La práctica está en un estado final"),
             "TRANSICION_NO_PERMITIDA": (409, "La transición de estado no está permitida"),
             "HISTORIAL_INCONSISTENTE": (409, "El historial de estados es inconsistente"),
@@ -128,14 +179,23 @@ def obtener_mi_practica(
 @router.get(
     "",
     response_model=PracticasListadoResponse,
-    dependencies=[Depends(require_roles("GESTOR", "ADMINISTRADOR"))],
 )
 def consultar_practicas(
     rut: str | None = Query(default=None, pattern=r"^[0-9]{7,8}-[0-9Kk]$"),
+    # Formato de ep.nombre (VARCHAR(50), p. ej. "EN_CURSO"): un valor bien formado pero
+    # inexistente no es 422, devuelve una página vacía (igual que un RUT sin coincidencias).
+    estado: str | None = Query(default=None, pattern=r"^[A-Za-z_]{1,50}$"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    contexto: dict = Depends(require_roles("GESTOR", "ADMINISTRADOR")),
+    id_usuario: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
+    # Identidad desde el JWT y roles desde fn_contexto_usuario; el cliente no elige id_gestor.
+    # Idéntico para cuentas con ambos roles: ADMINISTRADOR en el token basta para ver todo,
+    # sin leer el espacio de trabajo elegido (eso vive solo en sessionStorage del cliente).
+    roles = {str(rol).upper() for rol in contexto.get("roles", [])}
+    id_gestor_asignado = None if "ADMINISTRADOR" in roles else id_usuario
     if rut is not None:
         try:
             rut = normalizar_rut(rut)
@@ -144,22 +204,43 @@ def consultar_practicas(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="El RUT no es válido",
             ) from error
-    return listar_practicas(db, rut=rut, limit=limit, offset=offset)
+    return listar_practicas(
+        db,
+        rut=rut,
+        estado=estado.upper() if estado is not None else None,
+        limit=limit,
+        offset=offset,
+        id_gestor_asignado=id_gestor_asignado,
+    )
 
 
 @router.get(
     "/{id_practica}/historial",
     response_model=HistorialPracticaResponse,
-    dependencies=[Depends(require_roles("GESTOR", "ADMINISTRADOR"))],
 )
 def consultar_historial_practica(
     id_practica: int = Path(ge=1, le=9223372036854775807),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    contexto: dict = Depends(require_roles("GESTOR", "ADMINISTRADOR")),
+    id_usuario: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
-    historial = obtener_historial_practica(db, id_practica, limit=limit, offset=offset)
+    roles = {str(rol).upper() for rol in contexto.get("roles", [])}
+    es_administrador = "ADMINISTRADOR" in roles
+    historial = obtener_historial_practica(
+        db,
+        id_practica,
+        limit=limit,
+        offset=offset,
+        id_gestor_asignado=None if es_administrador else id_usuario,
+    )
     if historial is None:
+        if not es_administrador and existe_practica(db, id_practica):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No tiene permisos para consultar el historial de esta práctica",
+            )
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="La práctica no existe",
@@ -167,16 +248,368 @@ def consultar_historial_practica(
     return historial
 
 
+@router.patch(
+    "/{id_practica}/respuesta-observacion",
+    response_model=ActualizarEstadoPracticaResponse,
+    dependencies=[Depends(require_roles("ESTUDIANTE"))],
+)
+def responder_observacion(
+    id_practica: int,
+    datos: ResponderObservacionPracticaRequest,
+    id_usuario: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    try:
+        return responder_observacion_practica(
+            db, id_practica, id_usuario, datos.respuesta
+        )
+    except PracticaEstadoNoEncontradaError as error:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "La práctica no existe"
+        ) from error
+    except PracticaNoObservadaError as error:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Solo puedes responder cuando la práctica está observada",
+        ) from error
+    except EstadoPracticaNoDisponibleError as error:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "No está configurado el estado EN_REVISION",
+        ) from error
+
+
+@router.get(
+    "/estados",
+    response_model=list[EstadoPracticaDetalle],
+    dependencies=[Depends(require_roles("GESTOR", "ADMINISTRADOR"))],
+)
+def listar_estados(db: Session = Depends(get_db)):
+    return listar_estados_activos(db)
+
+
+@router.get(
+    "/gestion-estados",
+    response_model=list[PracticaEstadoResumen],
+)
+def listar_para_gestionar_estados(
+    contexto: dict = Depends(require_roles("GESTOR", "ADMINISTRADOR")),
+    id_usuario: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    roles = {str(rol).upper() for rol in contexto.get("roles", [])}
+    try:
+        return listar_practicas_para_gestion(
+            db, id_usuario, "ADMINISTRADOR" in roles
+        )
+    except PermissionError as error:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "No tiene permisos para consultar estas prácticas",
+        ) from error
+
+
+@router.get(
+    "/gestores",
+    response_model=list[GestorPracticaResponse],
+    dependencies=[Depends(require_roles("ADMINISTRADOR"))],
+)
+def listar_gestores(db: Session = Depends(get_db), id_usuario: int = Depends(get_current_user_id)):
+    try:
+        return listar_gestores_activos(db, id_usuario)
+    except PermissionError as error:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "No tiene permisos para consultar gestores"
+        ) from error
+
+
+@router.patch(
+    "/{id_practica}/gestor",
+    response_model=AsignarGestorPracticaResponse,
+    dependencies=[Depends(require_roles("ADMINISTRADOR"))],
+)
+def asignar_gestor(
+    datos: AsignarGestorPracticaRequest,
+    id_practica: int = Path(ge=1, le=9223372036854775807),
+    id_usuario: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    try:
+        resultado = asignar_gestor_practica(
+            db, id_practica, id_usuario, datos.id_gestor
+        )
+    except IntegrityError as error:
+        if getattr(getattr(error.orig, "diag", None), "constraint_name", None) != "practica_docente_distinto_gestor":
+            raise
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No se puede asignar como GESTOR a la persona DOCENTE de esta práctica",
+        ) from error
+    errores = {
+        "USUARIO_NO_AUTORIZADO": (403, "No tiene permisos para asignar gestores"),
+        "GESTOR_NO_DISPONIBLE": (409, "El gestor seleccionado no está activo"),
+        "PRACTICA_NO_ENCONTRADA": (404, "La práctica no existe"),
+        "PRACTICA_FINALIZADA": (409, "No se puede asignar gestor a una práctica finalizada"),
+    }
+    if resultado.get("error"):
+        db.rollback()
+        codigo, mensaje = errores.get(
+            resultado["error"], (500, "No se pudo asignar el gestor")
+        )
+        raise HTTPException(codigo, mensaje)
+    return resultado
+
+
+@router.post(
+    "/{id_practica}/cierre",
+    response_model=CerrarPracticaResponse,
+    dependencies=[Depends(require_academic_bearer), Depends(require_roles("GESTOR"))],
+)
+def finalizar_practica(
+    datos: CerrarPracticaRequest,
+    id_practica: int = Path(ge=1, le=9223372036854775807),
+    id_usuario: int = Depends(get_current_user_id),
+    db: Session = Depends(get_informe_db),
+    push_db: Session = Depends(get_db),
+):
+    resultado = cerrar_practica(
+        db, id_practica, id_usuario, datos.observacion, push_db=push_db
+    )
+    errores = {
+        "PRACTICA_NO_ENCONTRADA": (404, "La práctica no existe"),
+        "USUARIO_NO_AUTORIZADO": (403, "No tiene permisos para finalizar esta práctica"),
+        "PRACTICA_NO_CERRABLE": (409, "La práctica debe estar EN_CURSO y haber alcanzado su fecha de término"),
+        "ESTADO_FINAL_NO_DISPONIBLE": (500, "No está configurado el estado FINALIZADA"),
+    }
+    if resultado.get("error"):
+        db.rollback()
+        codigo, mensaje = errores.get(
+            resultado["error"], (500, "No se pudo finalizar la práctica")
+        )
+        raise HTTPException(codigo, mensaje)
+    return resultado
+
+
+@router.post(
+    "/tareas/recordatorios-cierre",
+    response_model=RecordatoriosCierreResponse,
+)
+def ejecutar_recordatorios_cierre(
+    x_task_token: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    token_configurado = settings.ep07_reminder_task_token
+    if not token_configurado:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "La tarea de recordatorios no está configurada",
+        )
+    if not x_task_token or not hmac.compare_digest(x_task_token, token_configurado):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "No autorizado para ejecutar esta tarea"
+        )
+    notificaciones = procesar_recordatorios_cierre(db)
+    return {
+        "practicas_notificadas": len(
+            {item["id_practica"] for item in notificaciones}
+        )
+    }
+
+
+@router.get(
+    "/estudiantes-sin-practica",
+    response_model=list[EstudianteSinPractica],
+    dependencies=[Depends(require_roles("GESTOR", "ADMINISTRADOR"))],
+)
+def listar_estudiantes_sin_practica_endpoint(db: Session = Depends(get_db)):
+    return listar_estudiantes_sin_practica(db)
+
+
+@router.post(
+    "/estudiantes/{id_usuario}/recordatorio",
+    response_model=RecordatorioEstudianteResponse,
+    dependencies=[Depends(require_roles("GESTOR", "ADMINISTRADOR"))],
+)
+def enviar_recordatorio_estudiante(
+    id_usuario: int,
+    db: Session = Depends(get_db),
+):
+    try:
+        return enviar_recordatorio_sin_practica(db, id_usuario)
+    except EstudianteNoEncontradoError as error:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "No se encontró un estudiante activo con ese identificador",
+        ) from error
+    except EstudianteYaTienePracticaError as error:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "El estudiante ya tiene una práctica registrada",
+        ) from error
+    except RecordatorioYaEnviadoHoyError as error:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Ya se envió un recordatorio a este estudiante durante el día de hoy",
+        ) from error
+
+
+@router.get(
+    "/{id_practica}/estado",
+    response_model=EstadoPracticaActualResponse,
+)
+def consultar_estado(
+    id_practica: int,
+    contexto: dict = Depends(
+        require_roles("ESTUDIANTE", "GESTOR", "ADMINISTRADOR")
+    ),
+    id_usuario: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    roles = {str(rol).upper() for rol in contexto.get("roles", [])}
+    es_administrador = "ADMINISTRADOR" in roles
+    es_gestor = "GESTOR" in roles
+    # EP07 2B.3: el GESTOR solo consulta el estado de prácticas asignadas a él.
+    # El ESTUDIANTE conserva la rama de propietario de fn_consultar_estado_practica.
+    puede_gestionar = es_administrador or (
+        es_gestor and puede_gestionar_practica(db, id_practica, id_usuario)
+    )
+    estado = obtener_estado_actual(db, id_practica, id_usuario, puede_gestionar)
+    if estado is None:
+        if es_gestor and not es_administrador and existe_practica(db, id_practica):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No tiene permisos para consultar el estado de esta práctica",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No se encontró la práctica solicitada",
+        )
+    return estado
+
+
+@router.get(
+    "/{id_practica}/historial-estados",
+    response_model=list[HistorialEstadoPractica],
+)
+def consultar_historial_estados(
+    id_practica: int,
+    contexto: dict = Depends(
+        require_roles("ESTUDIANTE", "GESTOR", "ADMINISTRADOR")
+    ),
+    id_usuario: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    roles = {str(rol).upper() for rol in contexto.get("roles", [])}
+    es_administrador = "ADMINISTRADOR" in roles
+    es_gestor = "GESTOR" in roles
+    # EP07 2B.2: el GESTOR solo gestiona el historial de prácticas asignadas a él.
+    # El estudiante conserva el acceso a su propia práctica mediante la consulta SQL existente.
+    puede_gestionar = es_administrador or (
+        es_gestor and puede_gestionar_practica(db, id_practica, id_usuario)
+    )
+    historial = obtener_historial_estados(db, id_practica, id_usuario, puede_gestionar)
+    if historial is None:
+        if es_gestor and not es_administrador and existe_practica(db, id_practica):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No tiene permisos para consultar el historial de esta práctica",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No se encontró la práctica solicitada",
+        )
+    return historial
+
+
+@router.patch(
+    "/{id_practica}/estado/actualizacion",
+    response_model=ActualizarEstadoPracticaResponse,
+    dependencies=[Depends(require_roles("GESTOR", "ADMINISTRADOR"))],
+)
+def actualizar_estado_general(
+    id_practica: int,
+    datos: ActualizarEstadoPracticaRequest,
+    id_usuario: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    try:
+        return actualizar_estado_practica(db, id_practica, id_usuario, datos)
+    except PracticaEstadoNoEncontradaError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="La práctica no existe",
+        ) from error
+    except EstadoPracticaNoDisponibleError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="El estado seleccionado no existe o no está activo",
+        ) from error
+    except CierreManualRequeridoError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Use la acción de cierre manual para finalizar la práctica",
+        ) from error
+    except InicioRestringidoRequeridoError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Use el flujo de inicio de práctica con un gestor asignado",
+        ) from error
+    except RevisionFormalRequeridaError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Use el flujo formal de revisión del gestor para aprobar, observar o rechazar la práctica",
+        ) from error
+    except PracticaFinalizadaNoModificableError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La práctica está finalizada y no puede modificarse",
+        ) from error
+    except AccesoPracticaNoPermitidoError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No tiene permisos para modificar el estado de esta práctica",
+        ) from error
+    except EstadoPracticaOperacionError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="No se pudo actualizar el estado de la práctica",
+        ) from error
+
+
 @router.get(
     "/{id_practica}",
     response_model=PracticaDetalleGestionResponse,
-    dependencies=[Depends(require_roles("GESTOR", "ADMINISTRADOR"))],
 )
 def consultar_detalle_practica(
     id_practica: int = Path(ge=1, le=9223372036854775807),
+    contexto: dict = Depends(require_roles("GESTOR", "ADMINISTRADOR")),
+    id_usuario: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
-    practica = obtener_detalle_practica(db, id_practica)
+    roles = {str(rol).upper() for rol in contexto.get("roles", [])}
+    if "ADMINISTRADOR" in roles:
+        practica = obtener_detalle_practica(db, id_practica)
+    else:
+        practica = obtener_detalle_practica(
+            db, id_practica, id_gestor_asignado=id_usuario
+        )
+        if practica is None and existe_practica(db, id_practica):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No tiene permisos para consultar esta práctica",
+            )
     if practica is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

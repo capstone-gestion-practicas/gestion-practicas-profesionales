@@ -173,6 +173,59 @@ scripts/BD/fixes/release-1.1-cache-empresas.sql
 El script crea la tabla `empresa`, habilita RLS y registra las funciones
 `fn_obtener_empresa_cache` y `fn_guardar_empresa_cache` utilizadas por el backend.
 
+### EP05: conexiones y scripts incrementales
+
+HU013 (registro) y HU014 (consulta) están implementadas en PostgreSQL, FastAPI y
+Angular. Configurar privadamente en el entorno backend, sin versionar sus valores:
+
+| Variable | Login dedicado y capacidad |
+| --- | --- |
+| `SEGUIMIENTOS_DATABASE_URL` | Hereda únicamente `pl_ep05_executor`: ejecutar el registro HU013. |
+| `SEGUIMIENTOS_LECTURA_DATABASE_URL` | Hereda únicamente `pl_ep05_read_executor`: ejecutar la consulta HU014. |
+
+Ambas usan `postgresql+psycopg`, con logins diferentes del principal, de EP04 y
+entre sí. No conceder los propietarios técnicos `pl_ep05_owner` ni
+`pl_ep05_read_owner` al login HTTP. Los ejecutores no reciben SELECT ni escrituras
+directas sobre las tablas. La lectura abre transacciones read-only. No hay fallback:
+la ausencia de la configuración correspondiente produce 503 al usar su endpoint,
+aunque la aplicación pueda arrancar. Una URL distinta no acredita privilegios mínimos.
+
+La infraestructura EP05 está versionada en la migración
+`PracticaLink/supabase/migrations/20261103140000_ep07_unificar_seguimientos_ep05.sql`
+(EP07 Corrección 4A). Incluye la columna `seguimiento.fecha_seguimiento`, las restricciones
+EP05, los roles y ejecutores `pl_ep05_*`, las funciones
+`seguimientos_privados.fn_registrar_seguimiento` y `seguimientos_privados.fn_consultar_seguimientos`,
+y el índice de lectura.
+
+Para instalar o actualizar una base se aplican las migraciones versionadas de
+`supabase/migrations`, en orden, con la autorización específica del entorno. **No se ejecutan
+los scripts `scripts/BD/fixes/ep05-01` a `ep05-05`**: quedan como referencia histórica y no deben
+ejecutarse sobre una base que ya recibió la migración, porque fallarían o duplicarían objetos.
+`schema.sql` es exclusivamente para bases vacías; no recrear una base existente.
+
+La migración de fecha toma un bloqueo exclusivo sobre `seguimiento`, y la creación del índice
+de lectura bloquea escritores mientras se ejecuta. Planificar una ventana de mantenimiento.
+Una reversión del código no revierte SQL: conservar datos y FK RESTRICT, sin volver
+a CASCADE ni eliminar históricos como mecanismo de recuperación.
+
+La comprobación de privilegios efectivos, ACL/RLS y separación de capacidades está
+explicada y probada en los laboratorios
+[HU013](PracticaLink/backend/tests/integration/HU013_HTTP.md) y
+[HU014](PracticaLink/backend/tests/integration/HU014_HTTP.md), con el
+[detalle de permisos de lectura](PracticaLink/backend/tests/integration/HU014_LECTURA.md).
+Antes de desplegar hay que auditar membresías, atributos del login, grants heredados
+(incluido PUBLIC), ejecución de funciones y denegación de acceso directo a tablas.
+Los resultados locales no validan migraciones ni privilegios de un despliegue real.
+
+Limitaciones conocidas de EP05:
+
+- Sin idempotencia ante una respuesta HTTP perdida después del commit. El cliente
+  no reintenta automáticamente; recargar elimina el bloqueo local de envío.
+- Nuevas inserciones pueden desplazar páginas basadas en offset.
+- BIGINT se representa como `number` en Angular: fuera de ±(2^53−1) pierde precisión.
+  No se ha ampliado el contrato para ese rango.
+- Migraciones, logins y privilegios aún no están validados en un entorno desplegado.
+
 ## 5. Ejecutar el backend
 
 Desde `PracticaLink/backend`, con el entorno virtual activo:
@@ -402,3 +455,36 @@ Contraseña gestor: <CONTRASEÑA_DE_DEMOSTRACIÓN_LOCAL>
 Usar únicamente para demostración y pruebas locales. Para comprobar el panel
 administrativo, iniciar sesión con `<CORREO_ADMINISTRADOR_LOCAL>` y entrar a
 `http://localhost:4200/usuarios`.
+
+
+### EP06 / HU015 — conexión de registro de incidencias
+
+El endpoint `POST /practicas/{id_practica}/incidencias` requiere la variable privada
+`INCIDENCIAS_DATABASE_URL` en el backend. Debe ser una conexión `postgresql+psycopg`
+con login exclusivo, distinto del principal y de EP04/EP05, que herede únicamente
+`pl_ep06_executor`. No utilizar `pl_ep06_owner`, superusuario ni BYPASSRLS.
+No conceder acceso directo a tablas o secuencias. La validación de URL no sustituye
+comprobar membresías y privilegios efectivos en el entorno autorizado.
+
+Aplicar previamente, con autorización del entorno, los scripts EP06-01 a EP06-09
+en orden numérico, después de EP04 y EP05. No reaplicar `schema.sql` en una base
+existente. Los scripts posteriores son incrementales y dependen del estado creado
+por los anteriores.
+
+EP06-01 sustituye la relación `fk_incidencia_practica` para utilizar
+`ON DELETE RESTRICT` en lugar del `ON DELETE CASCADE` definido originalmente en el
+esquema base. Este cambio es intencional: una práctica con incidencias asociadas no
+debe eliminarse automáticamente junto con su historial. Antes de aplicarlo en un
+entorno compartido se debe comprobar que el cambio de política de borrado es
+compatible con la operación esperada y considerar la validación de la FK durante
+la ventana de despliegue.
+
+La aplicación no ejecuta migraciones ni aprovisiona roles. Los scripts que crean
+roles deben aplicarse de forma controlada y no asumirse idempotentes ante una
+reaplicación parcial. Sin `INCIDENCIAS_DATABASE_URL` configurada o disponible, la
+API responde 503 sin fallback a una conexión privilegiada. No reintentar
+automáticamente una escritura con resultado incierto; EP06 no incorpora garantía
+de idempotencia ante pérdida de respuesta.
+
+Reproducción local y límites:
+[HU015 HTTP + PostgreSQL](PracticaLink/backend/tests/integration/HU015_HTTP.md).

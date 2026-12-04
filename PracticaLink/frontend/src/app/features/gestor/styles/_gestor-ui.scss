@@ -1,0 +1,109 @@
+@use './gestor-compacto' as compacto;
+// Se incluyen solo dentro del espacio Gestor; los tokens proceden de styles.scss.
+@mixin page($width: 1100px) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: $width;
+  margin-inline: auto;
+  padding: var(--space-5);
+  --ion-grid-padding: 0;
+  --ion-grid-column-padding: 0;
+  @media (max-width: 600px) { padding: var(--space-4); }
+}
+
+@mixin heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  h1 {
+    margin: 0 0 var(--space-2);
+    color: var(--color-text);
+    font-size: var(--font-size-page-title);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+}
+
+@mixin surface {
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+@mixin help {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+}
+
+@mixin list-details {
+  .module-label { @include help; margin-bottom: var(--space-2); font-size: var(--font-size-meta); text-transform: none; letter-spacing: normal; }
+  .heading-subtitle { @include help; }
+  .practice-id, .incident-id, .practice-data span { font-size: var(--font-size-small); text-transform: none; letter-spacing: normal; }
+  .practice-heading, .incident-heading { flex-wrap: wrap; }
+  .practice-data > *, .incident-heading > * { min-width: 0; overflow-wrap: anywhere; }
+  .practice-data p { background: var(--color-surface-form); }
+}
+
+@mixin shared {
+  // Los modales Ionic reciben esta clase solo desde el espacio Gestor.
+  .gestor-ui, .gestor-ui-modal {
+    color: var(--color-text);
+    font-family: var(--font-family-base);
+    line-height: 1.5;
+    @include compacto.pattern;
+    ion-content { --background: var(--color-bg); }
+    ion-card {
+      --background: var(--color-surface);
+      border-color: var(--color-border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-sm);
+    }
+    ion-button {
+      min-height: 44px;
+      height: auto;
+      --border-radius: var(--radius-sm);
+      --padding-top: var(--space-2);
+      --padding-bottom: var(--space-2);
+      font-size: var(--font-size-small);
+      font-weight: var(--font-weight-semibold);
+      text-transform: none;
+      white-space: normal;
+    }
+    button, a[class*='btn-'] {
+      min-height: 44px;
+      box-sizing: border-box;
+      font-family: inherit;
+      text-transform: none;
+    }
+    button:disabled, ion-button[disabled] { cursor: not-allowed; }
+    button:focus-visible, a:focus-visible, ion-button:focus-visible, summary:focus-visible,
+    input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid var(--color-primary);
+      outline-offset: 3px;
+    }
+    input:not([type='checkbox']):not([type='radio']), select, textarea {
+      box-sizing: border-box;
+      max-width: 100%;
+      min-height: 44px;
+      font: inherit;
+    }
+    ion-input, ion-select, ion-textarea {
+      --highlight-color-focused: var(--color-primary);
+      --highlight-color-invalid: var(--color-danger);
+    }
+    .gestor-secundario {
+      @include surface;
+      padding: var(--space-2) var(--space-4);
+      font: inherit;
+      font-weight: var(--font-weight-semibold);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      &:hover:not(:disabled) { background: var(--color-surface-muted); }
+    }
+  }
+}

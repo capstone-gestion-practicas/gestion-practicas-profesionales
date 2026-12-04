@@ -1,0 +1,260 @@
+@if (presentacionAdministrador) {
+<ion-content class="notif-admin">
+  <main class="notif-admin__cuerpo">
+    <header class="notif-admin__cabecera">
+      <div>
+        <h1>Notificaciones</h1>
+        <p>Avisos y novedades de tus prácticas y comunicaciones institucionales.</p>
+        <p role="status">{{ cargando ? 'Cargando notificaciones…' : error ? 'Cantidad sin leer no disponible.' : servicio.noLeidas() + ' sin leer' }}</p>
+      </div>
+      <button type="button" class="admin-boton" [disabled]="cargando || !!error || actualizando || lecturasAdminEnCurso.size > 0 || servicio.noLeidas() === 0" (click)="marcarTodas()">
+        {{ actualizando ? 'Marcando como leídas…' : 'Marcar todas como leídas' }}
+      </button>
+    </header>
+    <nav class="notif-admin__filtros" aria-label="Filtrar notificaciones">
+      <button type="button" class="admin-boton" [attr.aria-pressed]="filtro === 'todas'" (click)="elegirFiltro('todas')">Todas @if (!cargando && !error) { ({{ totalNotificaciones }}) }</button>
+      <button type="button" class="admin-boton" [attr.aria-pressed]="filtro === 'no_leidas'" (click)="elegirFiltro('no_leidas')">No leídas @if (!cargando && !error) { ({{ totalNoLeidas }}) }</button>
+    </nav>
+    @if (errorLectura) { <p class="notif-admin__error" role="alert">{{ errorLectura }}</p> }
+    <section aria-label="Bandeja personal" [attr.aria-busy]="cargando || actualizando">
+      @if (cargando) {
+        <div class="notif-admin__estado" role="status"><ion-spinner name="crescent" aria-hidden="true" /><p>Cargando tu bandeja…</p></div>
+      } @else if (error) {
+        <div class="notif-admin__estado"><p class="notif-admin__error" role="alert">{{ error }}</p><button type="button" class="admin-boton" (click)="cargar()">Reintentar</button></div>
+      } @else if (visiblesAdministrador.length === 0) {
+        <p class="notif-admin__estado" role="status">{{ notificaciones.length === 0 ? 'No tienes notificaciones todavía.' : 'No tienes notificaciones sin leer en la lista cargada.' }}</p>
+      } @else {
+        <ul class="notif-admin__lista">
+          @for (notificacion of visiblesAdministrador; track notificacion.id_notificacion) {
+            <li>
+              <article class="admin-aviso" [class.admin-aviso--no-leido]="!notificacion.fecha_leida">
+                <button type="button" class="admin-aviso__abrir" [disabled]="actualizando || lecturasAdminEnCurso.has(notificacion.id_notificacion)"
+                  [attr.aria-label]="notificacion.titulo + (notificacion.fecha_leida ? '. Leída. ' : '. No leída. ') + (accionDe(notificacion) ? 'Ver práctica' : 'Leer notificación')"
+                  [attr.aria-describedby]="'aviso-mensaje-' + notificacion.id_notificacion + ' aviso-fecha-' + notificacion.id_notificacion" (click)="abrir(notificacion)">
+                  <ion-icon [name]="presentacion(notificacion).icono" aria-hidden="true" />
+                  <span class="admin-aviso__texto">
+                    <strong>{{ notificacion.titulo }}</strong>
+                    <span [id]="'aviso-mensaje-' + notificacion.id_notificacion">{{ notificacion.mensaje }}</span>
+                    <span class="admin-aviso__meta">
+                      <span>{{ notificacion.fecha_leida ? 'Leída' : 'No leída' }}</span>
+                      <time [id]="'aviso-fecha-' + notificacion.id_notificacion" [attr.datetime]="notificacion.fecha_creacion" [attr.title]="fechaRelativa(notificacion)">{{ fechaExacta(notificacion) || 'Fecha no disponible' }}</time>
+                    </span>
+                    @if (accionDe(notificacion); as accion) { <span class="admin-aviso__destino">{{ accion.etiqueta }} →</span> }
+                  </span>
+                </button>
+              </article>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  </main>
+</ion-content>
+} @else if (presentacionGestor) {
+<ion-content class="notif-gestor">
+  <div class="notif-gestor__cuerpo">
+    <header class="notif-cabecera">
+      <div>
+        <p class="notif-eyebrow">CENTRO DE NOTIFICACIONES</p>
+        <h1>Notificaciones</h1>
+        <p class="notif-subtitulo">{{ cargando ? 'Cargando notificaciones…' : error ? 'Cantidad sin leer no disponible.' : servicio.noLeidas() === 0 ? 'No tienes notificaciones sin leer.' : subtituloGestor }}</p>
+      </div>
+      @if (!cargando && !error && servicio.noLeidas() > 0) {
+        <button type="button" class="btn-secundario" [disabled]="actualizando || lecturasEnCurso.size > 0" (click)="marcarTodas()">
+          Marcar todas como leídas
+        </button>
+      }
+    </header>
+
+    @if (estadoPermisoPush === 'pendiente') {
+      <section class="aviso-push" aria-labelledby="aviso-push-titulo">
+        <div>
+          <h2 id="aviso-push-titulo">Recibe avisos en este dispositivo</h2>
+          <p>Te avisaremos de nuevas solicitudes y respuestas aunque no tengas PracticaLink abierto.</p>
+        </div>
+        <div class="aviso-push__acciones">
+          <button type="button" class="btn-texto" (click)="ahoraNo()">Ahora no</button>
+          <button type="button" class="btn-primario" (click)="activarPush()">Activar</button>
+        </div>
+      </section>
+    } @else if (estadoPermisoPush === 'concedido') {
+      <p class="push-activo">✓ Notificaciones activadas en este dispositivo</p>
+    }
+    @if (mensajePush) {
+      <p class="nota-push" role="status">{{ mensajePush }}</p>
+    }
+
+    @if (errorLectura) { <p class="error-text" role="alert">{{ errorLectura }}</p> }
+    <div class="chips" role="group" aria-label="Filtrar notificaciones">
+      <button type="button" class="chip" [attr.aria-pressed]="filtro === 'todas'" (click)="elegirFiltro('todas')">
+        Todas <span class="chip__cuenta">({{ cargando ? '…' : error ? '—' : totalNotificaciones }})</span>
+      </button>
+      <button type="button" class="chip" [attr.aria-pressed]="filtro === 'no_leidas'" (click)="elegirFiltro('no_leidas')">
+        No leídas <span class="chip__cuenta">({{ cargando ? '…' : error ? '—' : totalNoLeidas }})</span>
+      </button>
+      @for (opcion of filtrosSeccion; track opcion.valor) {
+        <button type="button" class="chip" [attr.aria-pressed]="filtro === opcion.valor" (click)="elegirFiltro(opcion.valor)">
+          {{ opcion.etiqueta }} <span class="chip__cuenta">({{ cargando ? '…' : error ? '—' : totalSeccion(opcion.valor) }})</span>
+        </button>
+      }
+    </div>
+
+    @if (cargando) {
+      <div class="center"><ion-spinner name="crescent"></ion-spinner></div>
+    } @else if (error) {
+      <div class="estado-vacio estado-vacio--error">
+        <p class="error-text" role="alert">{{ error }}</p>
+        <button type="button" class="btn-secundario" (click)="cargar()">Reintentar</button>
+      </div>
+    } @else if (visiblesGestor.length === 0) {
+      <div class="estado-vacio" role="status">
+        <span class="estado-vacio__icono" aria-hidden="true"><ion-icon name="checkmark-outline"></ion-icon></span>
+        <p class="estado-vacio__titulo">Sin resultados</p>
+        <p>No hay notificaciones en este filtro.</p>
+      </div>
+    } @else {
+      @for (grupo of gruposGestor; track grupo.titulo) {
+        <section class="grupo" [attr.aria-labelledby]="'grupo-' + $index">
+          <h2 class="grupo__titulo" [id]="'grupo-' + $index">{{ grupo.titulo }}</h2>
+          <ul class="lista">
+            @for (notificacion of grupo.items; track notificacion.id_notificacion) {
+              <li class="fila" [class.fila--no-leida]="!notificacion.fecha_leida">
+                <span class="fila__icono" [attr.data-seccion]="presentacion(notificacion).seccion" aria-hidden="true">
+                  <ion-icon [name]="presentacion(notificacion).icono"></ion-icon>
+                </span>
+                <div class="fila__cuerpo">
+                  <p class="fila__titulo">
+                    @if (!notificacion.fecha_leida) {
+                      <span class="punto" aria-hidden="true"></span>
+                      <span class="visualmente-oculto">Sin leer: </span>
+                    }
+                    {{ notificacion.titulo }}
+                  </p>
+                  <p class="fila__mensaje">{{ notificacion.mensaje }}</p>
+                  @if (ayudaAcademica(notificacion); as ayuda) {
+                    <p class="fila__meta" [id]="'aviso-academico-' + notificacion.id_notificacion">{{ ayuda }}</p>
+                  }
+                  <p class="fila__meta">
+                    <span class="etiqueta-seccion">{{ presentacion(notificacion).etiqueta }}</span>
+                    ·
+                    <time [attr.datetime]="notificacion.fecha_creacion" [attr.title]="fechaExacta(notificacion)">
+                      {{ fechaRelativa(notificacion) }}
+                    </time>
+                  </p>
+                </div>
+                <div class="fila__acciones">
+                  @if (accionDe(notificacion); as accion) {
+                    <a class="btn-accion" [routerLink]="accion.comandos" [queryParams]="contextoDestino"
+                      [attr.aria-describedby]="esAvisoAcademico(notificacion.tipo) ? 'aviso-academico-' + notificacion.id_notificacion : null"
+                      (click)="marcarComoLeida(notificacion)">{{ accion.etiqueta }}</a>
+                  }
+                  @if (!notificacion.fecha_leida) {
+                    <button type="button" class="btn-check" [disabled]="actualizando || lecturasEnCurso.has(notificacion.id_notificacion)" aria-label="Marcar como leída" (click)="marcarComoLeida(notificacion)">
+                      <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
+                    </button>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    }
+  </div>
+</ion-content>
+} @else {
+<ion-content class="notifications-content" [class.notifications-content--estudiante]="presentacionEstudiante">
+  <ion-grid class="notifications-wrapper"><ion-row><ion-col size="12">
+    <header class="page-heading">
+      <div>
+        @if (!presentacionEstudiante) {
+          <p class="module-label">CENTRO DE NOTIFICACIONES</p>
+        }
+        <h1>Notificaciones</h1>
+        @if (servicio.noLeidas(); as cantidad) {
+          <p>{{ cantidad }} sin leer</p>
+        }
+      </div>
+      <div class="heading-actions">
+        @if (!presentacionEstudiante) {
+          <ion-button fill="solid" (click)="habilitarPush()">Activar push en este dispositivo</ion-button>
+          @if (mostrarVolver()) {
+            <ion-button class="back-home-button" fill="outline" (click)="volver()">
+              ← Volver al inicio
+            </ion-button>
+          }
+        }
+        <ion-button fill="outline" [disabled]="servicio.noLeidas() === 0 || actualizando" (click)="marcarTodas()">
+          Marcar todas como leídas
+        </ion-button>
+      </div>
+    </header>
+    @if (servicio.estadoRegistroPush() === 'registrando') {
+      <p role="status">Permiso concedido. Registrando el dispositivo con el servidor…</p>
+    } @else if (servicio.estadoRegistroPush() === 'registrado') {
+      <p class="send-success" role="status">Este dispositivo quedó registrado para recibir push.</p>
+    } @else if (servicio.estadoRegistroPush() === 'error') {
+      <p class="error-text" role="alert">
+        No fue posible activar las notificaciones push. Revisa el mensaje indicado y vuelve a intentarlo.
+      </p>
+    } @else if (mensajePush) {
+      <p role="status">{{ mensajePush }}</p>
+    }
+    @if (errorLectura) { <p class="error-text" role="alert">{{ errorLectura }}</p> }
+
+    @if (cargando) {
+      <div class="center"><ion-spinner name="crescent"></ion-spinner></div>
+    } @else if (error) {
+      <ion-card><ion-card-content><p class="error-text">{{ error }}</p><ion-button (click)="cargar()">Reintentar</ion-button></ion-card-content></ion-card>
+    } @else if (notificaciones.length === 0) {
+      <ion-card><ion-card-content>No tienes notificaciones todavía.</ion-card-content></ion-card>
+    } @else {
+      @if (presentacionEstudiante) {
+        <div class="filtros-notificaciones" role="group" aria-label="Filtrar notificaciones">
+          <button type="button" class="filtro" [attr.aria-pressed]="filtro === 'todas'" (click)="elegirFiltro('todas')">
+            Todas <span class="filtro__cuenta">({{ totalNotificaciones }})</span>
+          </button>
+          <button type="button" class="filtro" [attr.aria-pressed]="filtro === 'no_leidas'" (click)="elegirFiltro('no_leidas')">
+            No leídas <span class="filtro__cuenta">({{ totalNoLeidas }})</span>
+          </button>
+        </div>
+      }
+      @if (visibles.length === 0) {
+        <ion-card><ion-card-content>No tienes notificaciones sin leer.</ion-card-content></ion-card>
+      }
+      @for (notificacion of visibles; track notificacion.id_notificacion) {
+        <ion-card [button]="!esAvisoAcademico(notificacion.tipo)"
+          (click)="esAvisoAcademico(notificacion.tipo) ? null : abrir(notificacion)" [class.unread]="!notificacion.fecha_leida">
+          <ion-card-content>
+            <div class="notification-row">
+              <span class="notification-icon" [attr.aria-hidden]="true"><ion-icon [name]="presentacion(notificacion).icono"></ion-icon></span>
+              <div>
+                <div class="notification-title">
+                  <h2>{{ notificacion.titulo }}</h2>
+                  @if (!notificacion.fecha_leida) { <ion-badge color="primary">Nueva</ion-badge> }
+                </div>
+                <p>{{ notificacion.mensaje }}</p>
+                @if (ayudaAcademica(notificacion); as ayuda) {
+                  <p [id]="'aviso-academico-' + notificacion.id_notificacion">{{ ayuda }}</p>
+                }
+                <time>{{ notificacion.fecha_creacion | date:'dd/MM/yyyy HH:mm' }}</time>
+                @if (esAvisoAcademico(notificacion.tipo)) {
+                  @if (accionDe(notificacion); as accion) {
+                    <ion-button type="button" fill="outline" (click)="abrir(notificacion)"
+                      [disabled]="actualizando || lecturasEnCurso.has(notificacion.id_notificacion)"
+                      [attr.aria-describedby]="'aviso-academico-' + notificacion.id_notificacion">{{ accion.etiqueta }}</ion-button>
+                  } @else if (!notificacion.fecha_leida) {
+                    <ion-button type="button" fill="outline" (click)="marcarComoLeida(notificacion)"
+                      [disabled]="actualizando || lecturasEnCurso.has(notificacion.id_notificacion)">Marcar como leída</ion-button>
+                  }
+                }
+              </div>
+              @if (!esAvisoAcademico(notificacion.tipo)) { <span class="arrow" aria-hidden="true">›</span> }
+            </div>
+          </ion-card-content>
+        </ion-card>
+      }
+    }
+  </ion-col></ion-row></ion-grid>
+</ion-content>
+}

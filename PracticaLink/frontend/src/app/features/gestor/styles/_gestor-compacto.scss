@@ -1,0 +1,82 @@
+// Patrón optativo: solo se incluye bajo .gestor-ui, sin alterar otros espacios.
+@mixin pattern {
+  .compact-table { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--color-surface); color: var(--color-text); font-size: var(--font-size-small); }
+  .compact-table caption { text-align: left; padding-block: var(--space-2); color: var(--color-text-muted); }
+  .compact-table th { text-align: left; font-weight: 600; background: var(--color-surface-form); }
+  .compact-table th, .compact-table td { padding: 6px 8px; border-bottom: 1px solid var(--color-border); vertical-align: top; overflow-wrap: anywhere; line-height: 1.4; }
+  .compact-table td p { margin: 2px 0; }
+  .compact-table td small { display: block; font-size: inherit; color: var(--color-text-muted); }
+  .compact-table .compact-identity { width: 23%; }
+  .compact-table .compact-operations { width: 27%; }
+  .compact-table .estado-badge, .tabla-solicitudes .estado-badge { white-space: normal; overflow: visible; }
+  .compact-link { display: inline-flex; align-items: center; text-align: left; border: 0; padding: 0; background: transparent; color: var(--color-primary); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+  .compact-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .compact-actions ion-button { min-width: 0; max-width: 100%; flex: 1 1 100px; margin: 0; --padding-top: 4px; --padding-bottom: 4px; --padding-start: 8px; --padding-end: 8px; }
+  // Las tablas operativas reservan espacio relativo según sus acciones, sin estirar botones.
+  .compact-table--operativa .compact-actions { align-items: flex-start; }
+  .compact-table--operativa .compact-actions ion-button { flex: 0 1 auto; width: auto; }
+  .compact-table--incidencias tr[data-registro] { border-left: 4px solid transparent; }
+  .compact-table--operativa td > *, .compact-practica-select { min-width: 0; max-width: 100%; }
+  .compact-practica-select::part(text) { white-space: normal; overflow-wrap: anywhere; }
+  .compact-practica-select::part(container) { min-width: 0; }
+  &.gestor-practicas-select { --width: min(32rem, calc(100vw - 32px)); }
+  &.gestor-practicas-select ion-select-popover .select-option-label, &.gestor-practicas-select ion-radio::part(label) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  @media (min-width: 701px) {
+    .compact-table--incidencias .compact-identity { width: 26%; }
+    .compact-table--incidencias .compact-operations { width: 16%; }
+    .compact-table--incidencias th:nth-child(3) { width: 18%; }
+    .compact-table--incidencias th:nth-child(4) { width: 20%; }
+    .compact-table--seguimientos .compact-identity { width: 25%; }
+    .compact-table--seguimientos .compact-operations { width: 25%; }
+    .compact-table--seguimientos th:nth-child(2) { width: 12%; }
+    .compact-table--seguimientos th:nth-child(3) { width: 22%; }
+    .compact-table--estados .compact-identity { width: 24%; }
+    .compact-table--estados .compact-operations { width: 34%; }
+    .compact-table--estados th:nth-child(2) { width: 18%; }
+    .compact-table--estados th:nth-child(3) { width: 10%; }
+  }
+  .compact-table--estados .compact-actions { margin-bottom: var(--space-1); }
+  .compact-secondary { margin: 0; }
+  .compact-secondary summary { cursor: pointer; padding-block: 10px; min-height: 44px; box-sizing: border-box; color: var(--color-primary); }
+  .compact-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; padding: var(--space-3); margin-block: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+  .compact-filters label { display: grid; flex: 1 1 180px; gap: 4px; margin: 0; }
+  .compact-filters input, .compact-filters select { width: 100%; margin: 0; padding: 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-form); color: inherit; }
+  .compact-pagination { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); margin-block: var(--space-3); }
+  .compact-pagination p { margin: 0; }
+  .compact-pagination > .compact-actions { flex: 0 0 auto; display: grid; grid-template-columns: auto auto auto; align-items: center; gap: var(--space-2); }
+  .compact-pagination > .compact-actions ion-button { width: auto; }
+  .compact-pagination > .compact-actions span { white-space: nowrap; text-align: center; }
+  @media (max-width: 600px) {
+    .compact-pagination > .compact-actions { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .compact-pagination > .compact-actions span { grid-column: 1 / -1; grid-row: 1; }
+    .compact-pagination > .compact-actions ion-button { grid-row: 2; justify-self: start; }
+    .compact-pagination > .compact-actions ion-button:last-child { justify-self: end; }
+  }
+  .compact-notice { padding: var(--space-2); border-inline-start: 3px solid var(--color-warning-on); background: var(--color-warning-soft); color: var(--color-warning-on); }
+  .compact-table .compact-expired { background: var(--color-warning-soft); }
+  .compact-detail { padding: var(--space-3) var(--space-4); }
+  .compact-detail .page-header { margin-bottom: var(--space-3); }
+  .compact-detail .page-actions { min-width: 0; max-width: 100%; }
+  .compact-detail ion-button, .compact-detail input, .compact-detail select, .compact-detail textarea { min-width: 0; max-width: 100%; }
+  .compact-detail .compact-academic button { box-sizing: border-box; max-width: 100%; min-width: 0; overflow-wrap: anywhere; margin: 4px 0; padding: 8px; }
+  .compact-detail .teacher-assignment form > * { min-width: 0; }
+  .compact-detail .practice-summary { padding: var(--space-3); margin-bottom: var(--space-3); }
+  .compact-detail .practice-summary .summary-grid { gap: var(--space-2); }
+  .compact-detail .compact-academic { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-block: var(--space-3); }
+  .compact-detail .compact-academic > * { min-width: 0; }
+  .compact-detail .compact-academic .teacher-assignment { margin: 0; padding: var(--space-3); }
+  .compact-detail .history-section { padding: var(--space-3); margin-block: var(--space-3); }
+  .compact-detail .timeline-content { padding: var(--space-2); }
+  .compact-detail .timeline-item { padding-bottom: var(--space-2); }
+  @media (max-width: 900px) { .compact-detail .compact-academic { grid-template-columns: 1fr; } }
+  @media (max-width: 700px) {
+    .compact-table, .compact-table tbody { display: block; }
+    .compact-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .compact-table tr[data-registro] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: var(--space-2); border-bottom: 1px solid var(--color-border); }
+    .compact-table td { display: block; border: 0; padding: 4px; min-width: 0; }
+    .compact-table .compact-identity, .compact-table .compact-operations { width: auto; grid-column: 1 / -1; }
+    .compact-table td[data-label]::before { content: attr(data-label) ': '; font-weight: 600; }
+    .compact-table tr:not([data-registro]) { display: block; }
+    .compact-table tr:not([data-registro]) td { width: 100%; box-sizing: border-box; }
+  }
+}

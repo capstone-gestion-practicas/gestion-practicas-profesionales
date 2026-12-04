@@ -1,0 +1,83 @@
+@use '../../../gestor/styles/gestor-ui' as ui;
+
+.send-notifications-content { --background: var(--cream); }
+.send-notifications-wrapper { max-width: 760px; margin: 0 auto; padding: 24px; --ion-grid-padding: 0; --ion-grid-column-padding: 0; }
+.page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 0 0 22px; }
+.page-heading h1 { margin: 6px 0; color: var(--ink); font-size: 2rem; }
+.page-heading p:not(.module-label) { margin: 0; color: var(--ink-muted); }
+.module-label { margin: 0; color: var(--ion-color-primary); font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.back-home-button { --color: var(--ion-color-primary); --border-color: #9db8a4; --border-radius: 12px; font-weight: 800; }
+.send-notifications-card { margin: 0; }
+.form-intro { margin: 0 0 20px; color: var(--ink-muted); }
+.send-notifications-card form { display: grid; gap: 9px; }
+.send-notifications-card label { margin-top: 8px; color: var(--ink); font-size: .9rem; font-weight: 700; }
+.send-notifications-card input,
+.send-notifications-card textarea,
+.send-notifications-card select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+.send-notifications-card input:focus,
+.send-notifications-card textarea:focus,
+.send-notifications-card select:focus { outline: 3px solid rgba(36, 90, 69, .16); border-color: var(--ion-color-primary); }
+.send-notifications-card textarea { resize: vertical; }
+.broadcast-notice { padding: 12px 14px; border: 1px solid #d5e5d7; border-radius: 10px; background: #edf4ef; color: var(--ink); line-height: 1.5; }
+.broadcast-notice strong { color: var(--ion-color-primary); }
+.form-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+.loading-state { display: flex; align-items: center; gap: 10px; padding: 12px 0; color: var(--ink-muted); }
+.empty-state { padding: 14px; border-radius: 10px; background: var(--cream-muted); color: var(--ink-muted); }
+.error-text { color: #b42318; }
+.send-success { padding: 12px; border-radius: 9px; background: #e4efe5; color: var(--ion-color-primary); font-weight: 700; }
+@media (max-width: 640px) {
+  .send-notifications-wrapper { padding: 16px; }
+  .page-heading { align-items: flex-start; flex-direction: column; }
+  .page-heading h1 { font-size: 1.7rem; }
+  .form-actions ion-button { width: 100%; }
+}
+
+:host-context(.gestor-ui) {
+  .send-notifications-wrapper { @include ui.page; }
+  .page-heading { @include ui.heading; }
+  .module-label { @include ui.help; font-size: var(--font-size-meta); text-transform: none; letter-spacing: normal; }
+  .send-notifications-card { max-width: none; }
+  .send-notifications-card input, .send-notifications-card select, .send-notifications-card textarea {
+    background: var(--color-surface-form); border-color: var(--color-neutral); border-radius: var(--radius-sm);
+  }
+  .send-notifications-card input:focus, .send-notifications-card select:focus, .send-notifications-card textarea:focus {
+    outline: 3px solid var(--color-primary); outline-offset: 2px; border-color: var(--color-primary);
+  }
+  .broadcast-notice { background: var(--color-info-soft); color: var(--color-info-on); border-color: var(--color-info-on); }
+}
+
+.compact-editor, .compact-field, .notice-layout, .notice-recipients, .notice-composition { display: contents; }
+:host-context(.gestor-ui) {
+  .send-notifications-wrapper { padding: var(--space-3) var(--space-4); }
+  .page-heading { margin-bottom: var(--space-3); }
+  .form-intro { margin-bottom: var(--space-2); }
+  .notice-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--space-4); align-items: start; }
+  .notice-recipients, .notice-composition, .compact-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); min-width: 0; }
+  .notice-heading { margin: 0; font-size: var(--font-size-section-title); }
+  .recipient-summary { @include ui.help; margin: 0; overflow-wrap: anywhere; }
+  .recipient-summary strong, .recipient-summary span { display: block; }
+  .compact-field { display: grid; gap: 4px; min-width: 0; }
+  .compact-send label { margin-top: 0; }
+  .compact-send { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .compact-send .broadcast-notice { min-width: 0; overflow-wrap: anywhere; }
+  .compact-send .form-actions { flex-wrap: wrap; gap: var(--space-2); }
+  .compact-send .form-actions ion-button { flex: 1 1 140px; min-width: 0; max-width: 100%; }
+  .compact-send input, .compact-send select, .compact-send textarea { padding: 8px; }
+  [hidden] { display: none; }
+  @media (max-width: 600px) { .notice-layout { grid-template-columns: minmax(0, 1fr); } }
+}
+
+// Solo existe en la presentación Gestor; los otros roles conservan el formulario continuo.
+.avisos-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+.avisos-tabs button { min-height: 44px; padding: var(--space-2) var(--space-3); font: inherit; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); cursor: pointer; }
+.avisos-tabs [aria-selected='true'] { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-primary-on); }
+.notice-panel:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
