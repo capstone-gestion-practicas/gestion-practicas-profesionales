@@ -64,6 +64,66 @@ class DocxValidationTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as caught: docx.validar_docx(data)
         self.assertEqual(caught.exception.status_code, status)
 
+    def test_styles_with_effects_requires_internal_main_relationship_and_safe_styles(self):
+        path = 'word/stylesWithEffects.xml'
+        kind = worker.PART_LINKS[path][1]
+        rel = {'Id': 'fx', 'Type': kind, 'Target': 'stylesWithEffects.xml'}
+        def document(xml, **kwargs):
+            return fixture(extra={path: (xml.encode(), worker.EFFECTS)}, **kwargs)
+        styles = f'<w:styles xmlns:w="{worker.W}"><w:style><w:rPr><w:b/></w:rPr></w:style></w:styles>'
+        data = document(styles, rels=[rel])
+        self.assertEqual(docx.validar_docx(data), hashlib.sha256(data).hexdigest())
+        for invalid in (document(styles), document(styles, rels=[dict(rel, TargetMode='External')]),
+                        document(styles.replace('w:styles', 'w:settings'), rels=[rel]),
+                        document(styles.replace('w:b/', 'w:object/'), rels=[rel]),
+                        document(styles, root_rels=[dict(rel, Target=path)])):
+            self.rejected(invalid)
+
+    def test_thumbnail_requires_verified_internal_raster_and_only_known_padding(self):
+        main = {'Id': 'doc', 'Type': worker.R + '/officeDocument', 'Target': 'word/document.xml'}
+        for fmt, ext in [('JPEG', 'jpeg'), ('PNG', 'png')]:
+            path = 'docProps/thumbnail.' + ext
+            thumb = {'Id': 'preview', 'Type': worker.THUMB_REL, 'Target': path}
+            raw = picture(fmt)
+            def make(data, **attrs):
+                return fixture(extra={path: (data, 'image/' + ext)}, root_rels=[main, dict(thumb, **attrs)])
+            for data in [raw, raw + b'\0'] if fmt == 'JPEG' else [raw]:
+                package = make(data)
+                self.assertEqual(docx.validar_docx(package), hashlib.sha256(package).hexdigest())
+            self.rejected(make(raw + b'\0\0'))
+            self.rejected(make(raw[:-5]))
+            self.rejected(make(raw, TargetMode='External'))
+
+    def test_only_empty_bibliography_and_bound_properties(self):
+        item = 'customXml/item1.xml'
+        props = 'customXml/itemProps1.xml'
+        rel = {'Id': 'bibliography', 'Type': worker.R + '/customXml', 'Target': '../' + item}
+        sources = f'<b:Sources xmlns:b="{worker.BIB}" SelectedStyle="/APA.XSL" StyleName="APA"/>'
+        metadata = (f'<d:datastoreItem xmlns:d="{worker.DS}" d:itemID="{{00000000-0000-0000-0000-000000000001}}">'
+                    f'<d:schemaRefs><d:schemaRef d:uri="{worker.BIB}"/></d:schemaRefs></d:datastoreItem>')
+        links = (f'<Relationships xmlns="{worker.P}"><Relationship Id="props" Type="{worker.R}/customXmlProps" '
+                 'Target="itemProps1.xml"/></Relationships>')
+        def make(body=sources, properties=metadata, relationships=links):
+            return fixture(extra={item: (body.encode(), 'application/xml'), props: (properties.encode(), worker.PROPS),
+                'customXml/_rels/item1.xml.rels': (relationships.encode(), worker.REL)}, rels=[rel])
+        data = make()
+        self.assertEqual(docx.validar_docx(data), hashlib.sha256(data).hexdigest())
+        for invalid in (make(body='<other/>'), make(body=sources.replace('/APA.XSL', 'https://example.invalid/style')),
+                        make(properties=metadata.replace(worker.BIB, 'urn:other')), make(properties=metadata.replace('00000001', 'invalid')),
+                        make(relationships=links.replace('Target=', 'TargetMode="External" Target='))):
+            self.rejected(invalid)
+
+    def test_math_preferences_are_local_to_settings(self):
+        block = f'<m:mathPr xmlns:m="{worker.MATH}"><m:mathFont m:val="Cambria Math"/></m:mathPr>'
+        def make(fragment):
+            return fixture(extra={'word/settings.xml': (f'<w:settings xmlns:w="{worker.W}">{fragment}</w:settings>'.encode(),
+                           worker.WORD_TYPES['settings'])}, rels=[relation('settings.xml', 'settings', 'Internal')])
+        data = make(block)
+        self.assertEqual(docx.validar_docx(data), hashlib.sha256(data).hexdigest())
+        self.rejected(fixture(block))
+        self.rejected(make(block.replace('mathFont', 'unknown')))
+        self.rejected(make(block.replace('Cambria Math', 'unexpected')))
+
     def test_real_sandbox_accepts_text_tables_styles_comments_changes_and_preserves_bytes(self):
         styles = f'<w:styles xmlns:w="{worker.W}"><w:style w:type="paragraph" w:styleId="Normal"/></w:styles>'.encode()
         comments = f'<w:comments xmlns:w="{worker.W}"><w:comment w:id="0" w:author="Sintético"><w:p><w:r><w:t>Comentario</w:t></w:r></w:p></w:comment></w:comments>'.encode()
