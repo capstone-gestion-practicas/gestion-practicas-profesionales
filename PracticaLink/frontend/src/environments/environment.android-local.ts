@@ -3,6 +3,6 @@ export const environment = {
   apiUrl: 'http://127.0.0.1:8000',
   supabaseUrl: 'http://127.0.0.1:54321',
   supabasePublishableKey: 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH',
-  appVersion: '1.2.1',
-  androidVersionCode: 5
+  appVersion: '1.3.0',
+  androidVersionCode: 7
 };

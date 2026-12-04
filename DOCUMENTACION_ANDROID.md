@@ -10,6 +10,7 @@ El proyecto nativo se encuentra en `PracticaLink/frontend/android`.
 
 - ID Android: `cl.practicalink.app`.
 - Nombre: `PracticaLink`.
+- Release actual: `1.3.0` (Android build `7`).
 - La versión Android se sincroniza desde `PracticaLink/frontend/package.json`.
 - Android mínimo: API 24.
 - Android objetivo y de compilación: API 36.
@@ -55,8 +56,9 @@ El build `prod` usa `src/environments/environment.ts`, configurado actualmente
 para el backend QA `https://practicalink-api-qa.onrender.com` y el proyecto
 Supabase `vfiixozamcfbhypvmgmk`. La clave `sb_publishable_...` es pública y se
 usa para Supabase Realtime; nunca agregues claves `service_role` ni `sb_secret`
-al frontend. La base cloud ya contiene las migraciones de esta versión, y el
-backend QA expone las rutas de seguimiento, incidencias y recordatorios.
+al frontend. Antes de desplegar una release, verifica que el entorno de destino
+tenga aplicadas las migraciones versionadas requeridas por el backend. Las
+migraciones no se ejecutan automáticamente desde esta guía.
 
 Esta configuración apunta a QA, no a un backend de producción independiente.
 Antes de distribuir la APK como release, confirma que ese es el entorno
@@ -105,9 +107,9 @@ en `package.json` con `android/app/build.gradle`. Para una nueva entrega sólo s
 deben actualizar estos dos valores en `package.json`:
 
 ```json
-"version": "1.2.2",
+"version": "1.3.0",
 "config": {
-  "androidVersionCode": 6
+  "androidVersionCode": 7
 }
 ```
 
@@ -227,8 +229,11 @@ Build > Generate Signed App Bundle or APK
 
 Seleccionar `Android App Bundle` para Google Play o `APK` para distribución
 directa. Crear o seleccionar un keystore y guardar sus contraseñas fuera del
-repositorio. Antes de publicar, actualizar `versionCode` y `versionName` en
-`PracticaLink/frontend/android/app/build.gradle`.
+repositorio. Para una nueva entrega, actualizar `version` y
+`config.androidVersionCode` en `PracticaLink/frontend/package.json` y ejecutar
+`npm run version:sync-android` desde `PracticaLink/frontend`. El script sincroniza
+`versionName` y `versionCode` en Gradle y el lockfile; no editar esos valores por
+separado.
 
 Nunca se deben versionar el keystore, sus contraseñas ni archivos `.env`.
 

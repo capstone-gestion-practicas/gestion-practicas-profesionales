@@ -6,6 +6,9 @@
 
 **PracticaLink Capstone DuocUC Alameda**
 
+Versión actual: **1.3.0** (Android build **7**). Consulta los cambios en el
+[changelog](CHANGELOG.md) y la [guía Android](DOCUMENTACION_ANDROID.md).
+
 PracticaLink es un sistema web orientado a la gestión y seguimiento del proceso de prácticas profesionales desde su inicio hasta su finalización.
 
 ## Tecnologías utilizadas
@@ -55,6 +58,12 @@ Resumen del proceso:
 6. Abrir el frontend en `http://localhost:4200`. El backend estará disponible en `http://127.0.0.1:8000`.
 
 La configuración de Supabase y las variables de entorno se detallan en [DOCUMENTACION_INSTALACION.md](DOCUMENTACION_INSTALACION.md). Nunca se deben publicar las credenciales del archivo `.env`.
+
+## Licencia
+
+PracticaLink se distribuye bajo la **GNU General Public License, versión 3 o
+cualquier versión posterior** (`GPL-3.0-or-later`). Consulta el texto completo
+en [`LICENSE`](LICENSE).
 
 ## Integrantes del equipo y sus roles
 

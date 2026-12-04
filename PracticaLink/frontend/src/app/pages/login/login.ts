@@ -53,9 +53,9 @@ export class Login {
   readonly appVersion = environment.appVersion;
   readonly androidVersionCode = environment.androidVersionCode;
   readonly cambiosVersion = [
-    'Recibe notificaciones push en Android cuando la app está en segundo plano.',
-    'Consulta tus avisos desde el centro de notificaciones.',
-    'Gestores pueden enviar mensajes personalizados a un estudiante o a todos los estudiantes activos.'
+    'Registra y consulta incidencias durante el seguimiento de tu práctica.',
+    'Mejoras de seguridad en los permisos y transiciones del ciclo de práctica.',
+    'Se retiraron el portal de empresas y las ofertas laborales.'
   ];
   novedadesAbiertas = false;
   modoRegistro = false;

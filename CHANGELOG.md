@@ -8,6 +8,28 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 Sin cambios pendientes.
 
+## 1.3.0 - 2026-12-04
+
+Release web y Android preparada para desplegarse por separado en Render. Android
+usa `versionName` 1.3.0 y `versionCode` 7.
+
+### Agregado
+
+- Flujos backend para docentes, evaluación académica y entrega segura de informes
+  finales en PDF y DOCX.
+- Gestión persistente de incidencias: registro, consulta, cambios de estado,
+  historial y resumen de pendientes.
+- Notificaciones del ciclo de práctica y restricciones de acceso para proteger
+  el seguimiento, la asignación y el cierre académico.
+- Soporte en la aplicación para registrar y consultar incidencias.
+
+### Cambiado
+
+- Retirados el portal de empresas, las ofertas laborales y los flujos para crear
+  o administrar cuentas `EMPRESA`.
+- Actualizada la documentación Android para la versión 1.3.0 y aclarada la
+  verificación manual de migraciones por entorno antes del despliegue.
+
 ## 1.1.0 - 2026-08-31
 
 Primera versión consolidada, disponible en la rama `release-1.1`. Incluye EP01
