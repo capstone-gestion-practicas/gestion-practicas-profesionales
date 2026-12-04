@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -8,11 +7,6 @@ class Settings(BaseSettings):
     supabase_database_url: str
     inicio_practica_database_url: str | None = None
     docente_assignment_database_url: str | None = None
-    entregas_academicas_database_url: str | None = None
-    entregas_academicas_sql_profile: Literal['legacy14', 'v1', 'v2'] = 'legacy14'
-    entregas_academicas_storage_url: str | None = None
-    entregas_academicas_storage_key: str | None = None
-    entregas_academicas_storage_bucket: str = 'entregas-academicas'
     informe_database_url: str | None = None
     informe_storage_url: str | None = None
     informe_storage_key: str | None = None

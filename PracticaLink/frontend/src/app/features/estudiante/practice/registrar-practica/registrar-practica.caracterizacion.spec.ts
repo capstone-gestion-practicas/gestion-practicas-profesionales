@@ -339,7 +339,6 @@ describe('RegistrarPractica · caracterización actual con HTTP simulado', () =>
       });
       e.http.expectOne(`${URL_API}/practicas/101/historial-estados`).flush([]);
       practica.detectChanges();
-      e.http.expectOne(`${URL_API}/practicas/101/entregas-academicas?limit=20&offset=0&estado=PUBLICADA`).flush({ items: [], limit: 20, offset: 0, hay_mas: false });
       expect(home.componentInstance.proximaAccion()).toBeNull();
       for (const fixture of [home, practica]) {
         const botones = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];

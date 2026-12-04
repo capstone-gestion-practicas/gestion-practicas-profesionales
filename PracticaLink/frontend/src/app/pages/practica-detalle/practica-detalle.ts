@@ -1,5 +1,4 @@
 import { InformeFinal } from '../../features/informe-final/informe-final';
-import { EaiConsultaGestor } from '../../features/entregas-academicas/eai-consulta-gestor';
 import { EstadoBadge } from '../../shared/components/estado-badge/estado-badge';
 import { SupervisionAdmin } from '../../features/administrador/supervision-admin';
 import { OperacionAcademica } from '../../features/administrador/operacion-academica';
@@ -34,7 +33,7 @@ import { formatearFechaCalendario, formatearFechaHoraChile } from '../../core/ut
   selector: 'app-practica-detalle', standalone: true,
   imports: [
     CommonModule, SupervisionAdmin, OperacionAcademica, FormsModule, IonButton, IonContent, IonSpinner, IncidenciaEstado, DocenteAsignacion, InformeFinal,
-    CierrePractica, EstadoBadge, EaiConsultaGestor
+    CierrePractica, EstadoBadge
   ],
   templateUrl: './practica-detalle.html', styleUrl: './practica-detalle.scss'
 })

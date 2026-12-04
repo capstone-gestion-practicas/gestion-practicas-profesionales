@@ -6,8 +6,6 @@ from pydantic import BaseModel, Field, field_validator
 class NotificacionResponse(BaseModel):
     id_notificacion: int
     id_practica: int | None = None
-    id_actividad_academica: int | None = None
-    id_evento_academico: int | None = None
     tipo: str
     titulo: str
     mensaje: str

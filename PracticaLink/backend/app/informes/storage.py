@@ -7,19 +7,17 @@ from app.informes.formats import MAX_BYTES, FORMATS
 
 
 class Storage:
-    def __init__(self, *, base_url: str | None = None, key: str | None = None, bucket: str | None = None):
-        # Sin argumentos se conserva integramente la configuracion de InformeFinal.
-        url = (settings.informe_storage_url if base_url is None else base_url) or ''
-        storage_key = settings.informe_storage_key if key is None else key
+    def __init__(self):
+        url = settings.informe_storage_url or ''
         parts = urlsplit(url)
         if (parts.scheme != 'https' or not parts.hostname or parts.username or parts.password
                 or parts.query or parts.fragment or parts.path not in ('', '/')
-                or not storage_key):
+                or not settings.informe_storage_key):
             raise HTTPException(503, 'Storage de informes no configurado')
         self.base = url.rstrip('/') + '/storage/v1'
-        self.bucket = quote(settings.informe_storage_bucket if bucket is None else bucket, safe='')
-        self.headers = {'apikey': storage_key,
-                        'Authorization': 'Bearer ' + storage_key}
+        self.bucket = quote(settings.informe_storage_bucket, safe='')
+        self.headers = {'apikey': settings.informe_storage_key,
+                        'Authorization': 'Bearer ' + settings.informe_storage_key}
 
     def _client(self):
         return httpx.Client(headers=self.headers, timeout=30, follow_redirects=False)

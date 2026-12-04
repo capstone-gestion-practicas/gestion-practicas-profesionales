@@ -30,25 +30,6 @@ acceso administrativo a evaluaciones/informes académicos que el servidor no aut
 
 ## Tecnologías y reglas generales
 
-### Entregas académicas individuales: Docente
-
-El detalle asignado `/docente/practicas/:id` incorpora `features/entregas-academicas/`:
-listado remoto, borradores versionados, publicación, prórroga con motivo y cancelación.
-Las fechas se introducen en America/Santiago y las escrituras usan revisión esperada
-e idempotencia. La recuperación HTTP incierta y sus límites se documentan en el
-README del módulo. Incluye consulta, descarga e historiales paginados, inicio y
-resolución docente EAI con idempotencia. Mi práctica integra EAI Estudiante para
-entrega PDF/DOCX, reenvío observado, recuperación por clave e historial/descarga
-en modo de consulta. El servidor conserva la decisión temporal: no hay capacidades
-ni reloj certificado en el contrato actual (ver README EAI).
-El detalle Gestor incorpora consulta EAI explícita, con historiales y descarga
-autorizada, separada de los contactos Seguimientos y sin operaciones docentes.
-La migración aditiva `20261203120000` implementa avisos EAI transaccionales y
-referencias opcionales de actividad/evento; los paneles seleccionan mediante GET
-autorizado y rutas enumeradas. No hay emisión desde Angular/FastAPI ni despliegue.
-No cambia InformeFinal,
-EvaluacionPanel o las condiciones de cierre; tampoco sustituye contactos del Gestor.
-
 ### Presentación del espacio GESTOR
 
 El contenido del shell GESTOR recibe la clase `gestor-ui`; administración y los
